@@ -564,7 +564,7 @@ export default function AccountingPage() {
               </thead>
               <tbody>
                 {txns.map((x) => (
-                  <tr key={`${x.d}-${x.t}`}>
+                  <tr key={`${x.d}-${x.t}`} className="hover:bg-white/[0.02]">
                     <td className={`${td} text-slate-400`}>{x.d}</td>
                     <td className={`${td} font-medium`}>{x.t}</td>
                     <td className={`${td} text-slate-400`}>{x.c}</td>

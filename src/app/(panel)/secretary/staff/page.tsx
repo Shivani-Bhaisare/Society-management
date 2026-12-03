@@ -141,7 +141,7 @@ const field =
 
 // Shared style of every plain item inside the 3-dot action menu
 const menuBtn =
-  "flex w-full cursor-pointer items-center gap-2 rounded-md px-3 py-2 text-left text-slate-300 transition hover:bg-white/5 hover:text-white";
+  "flex w-full cursor-pointer items-center gap-2 rounded-md px-2.5 py-2 text-left text-slate-300 transition-colors hover:bg-white/5";
 
 const initials = (name: string) =>
   name
@@ -881,7 +881,7 @@ export default function StaffPage() {
                   <th className={th}>Shift</th>
                   <th className={th}>Contact</th>
                   <th className={th}>Status</th>
-                  <th className={`${th} text-center`}>Actions</th>
+                  <th className={`${th} text-center`}>Action</th>
                 </tr>
               </thead>
               <tbody>
@@ -998,7 +998,7 @@ export default function StaffPage() {
               exit={{ opacity: 0, scale: 0.95, y: -4 }}
               transition={{ duration: 0.15, ease: EASE }}
               style={{ top: menu.top, bottom: menu.bottom, right: menu.right }}
-              className="fixed z-70 w-48 origin-top-right overflow-hidden rounded-lg border border-[#272D39] bg-[#10131A] p-1 text-xs shadow-2xl"
+              className="fixed z-70 w-48 origin-top-right overflow-hidden rounded-lg border border-[#272D39] bg-[#10131A] p-1 text-[11px] shadow-xl shadow-black/40"
             >
               {/* View Details */}
               <button
@@ -1026,9 +1026,6 @@ export default function StaffPage() {
                 <Pencil className="h-3.5 w-3.5" /> Edit
               </button>
 
-              {/* Divider */}
-              <div className="my-1 border-t border-[#272D39]" />
-
               {/* Mark as: only the statuses this staff member does not have yet */}
               {states
                 .filter((st) => st !== menuStaff.status)
@@ -1044,9 +1041,6 @@ export default function StaffPage() {
                   </button>
                 ))}
 
-              {/* Divider */}
-              <div className="my-1 border-t border-[#272D39]" />
-
               {/* Delete (shown in red) */}
               <button
                 type="button"
@@ -1055,7 +1049,7 @@ export default function StaffPage() {
                   setDeleting(menuStaff);
                   setMenu(null);
                 }}
-                className="flex w-full cursor-pointer items-center gap-2 rounded-md px-3 py-2 text-left text-red-400 transition hover:bg-red-500/10"
+                className="flex w-full cursor-pointer items-center gap-2 rounded-md px-2.5 py-2 text-left text-red-400 transition-colors hover:bg-red-500/10"
               >
                 <Trash2 className="h-3.5 w-3.5" /> Delete
               </button>

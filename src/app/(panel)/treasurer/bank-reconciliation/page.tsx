@@ -650,7 +650,7 @@ export default function BankReconciliationPage() {
                   <th className={`${th} text-right`}>Bank Amount</th>
                   <th className={`${th} text-right`}>Ledger Amount</th>
                   <th className={th}>Status</th>
-                  <th className={`${th} text-center`}>Actions</th>
+                  <th className={`${th} text-center`}>Action</th>
                 </tr>
               </thead>
               <tbody>
@@ -761,9 +761,6 @@ export default function BankReconciliationPage() {
             <Eye className="h-3.5 w-3.5" /> View Details
           </button>
 
-          {/* Divider */}
-          <div className="my-1 border-t border-[#272D39]" />
-
           {/* Match: only for unmatched transactions */}
           {menuTxn.status === "Unmatched" && (
             <button
@@ -773,7 +770,7 @@ export default function BankReconciliationPage() {
                 setMatching(menuTxn);
                 setMenu(null);
               }}
-              className={`${menuBtn} hover:text-emerald-400`}
+              className={menuBtn}
             >
               <Link2 className="h-3.5 w-3.5" /> Match
             </button>
@@ -785,7 +782,7 @@ export default function BankReconciliationPage() {
               type="button"
               role="menuitem"
               onClick={() => handleUnmatch(menuTxn)}
-              className={`${menuBtn} hover:text-red-400`}
+              className={menuBtn}
             >
               <Unlink className="h-3.5 w-3.5" /> Unmatch
             </button>

@@ -477,7 +477,7 @@ export default function AccountsReceivablePage() {
                   <th className={th}>Balance Due</th>
                   <th className={th}>Due Date</th>
                   <th className={th}>Status</th>
-                  <th className={`${th} text-right`}>Actions</th>
+                  <th className={`${th} text-right`}>Action</th>
                 </tr>
               </thead>
               <tbody>

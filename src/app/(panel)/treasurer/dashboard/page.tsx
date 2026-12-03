@@ -222,7 +222,7 @@ export default function FinanceDashboardPage() {
   // then update it after mount using the real local time (avoids hydration warning)
   const [greeting, setGreeting] = useState('Good Morning')
   useEffect(() => {
-    setGreeting(getGreeting())
+    setGreeting (getGreeting())
   }, [])
 
   return (

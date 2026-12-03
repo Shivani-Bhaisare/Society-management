@@ -1,7 +1,9 @@
+// File: ResidentsPage.tsx
 "use client";
 
 import { useEffect, useMemo, useState } from "react";
-import { motion, type Variants } from "framer-motion";
+import { createPortal } from "react-dom";
+import { AnimatePresence, motion, type Variants } from "framer-motion";
 import {
   Users,
   Home,
@@ -23,6 +25,7 @@ import {
   CreditCard,
   DoorOpen,
   Archive,
+  X,
 } from "lucide-react";
 import { Card, Progress, Badge, LinkBtn } from "@/Components/ui";
 
@@ -66,6 +69,14 @@ type Resident = {
   verification: Verification;
   status: Status;
   lastActivity: string;
+};
+
+// One parking slot allocated to a resident
+type ParkingSlot = {
+  slot: string; // parking slot number, e.g. "P- 001"
+  parkingType: "Four Wheeler" | "Two Wheeler";
+  area: string; // parking area / location
+  vehicle: string; // linked vehicle number
 };
 
 /* ---------- Data (replace with API data later) ---------- */
@@ -148,6 +159,24 @@ const residents: Resident[] = [
   },
 ];
 
+// Parking slots by resident id (sample data, replace with API data later)
+const parkingByResident: Record<number, ParkingSlot[]> = {
+  1: [
+    { slot: "P- 001", parkingType: "Four Wheeler", area: "Basement 1", vehicle: "MP-04-SG-4486" },
+    { slot: "P- 002", parkingType: "Two Wheeler", area: "Basement 1", vehicle: "MP-04-AB-1234" },
+  ],
+  2: [
+    { slot: "P- 003", parkingType: "Four Wheeler", area: "Basement 2", vehicle: "MP-04-SG-4486" },
+  ],
+  4: [
+    { slot: "P- 005", parkingType: "Four Wheeler", area: "Basement 1", vehicle: "MP-04-CD-5678" },
+  ],
+  5: [
+    { slot: "P- 006", parkingType: "Four Wheeler", area: "Basement 2", vehicle: "MP-04-EF-9012" },
+    { slot: "P- 007", parkingType: "Two Wheeler", area: "Basement 2", vehicle: "MP-04-GH-3456" },
+  ],
+};
+
 // Stat cards (same card design as the dashboard)
 const stats = [
   { label: "Total Residents", value: "2,469", sub: "+25 This Month", subC: "text-emerald-400", icon: Users, c: "#6C63FF" },
@@ -219,10 +248,15 @@ const field =
 const menuItems = [
   { label: "View Profile", icon: User, danger: false },
   { label: "Edit Resident", icon: Pencil, danger: false },
+  { label: "View Parking", icon: Car, danger: false },
   { label: "View Payment", icon: CreditCard, danger: false },
   { label: "Move Out", icon: DoorOpen, danger: false },
   { label: "Archive", icon: Archive, danger: true },
 ];
+
+// Hide the scrollbar (content still scrolls)
+const noScrollbar =
+  "[scrollbar-width:none] [-ms-overflow-style:none] [&::-webkit-scrollbar]:hidden";
 
 // Round avatar
 function Avatar({ name, index = 0 }: { name: string; index?: number }) {
@@ -237,11 +271,155 @@ function Avatar({ name, index = 0 }: { name: string; index?: number }) {
   );
 }
 
+/* ---------- Parking modal ---------- */
+
+// Shows the parking slots and linked vehicles of one resident
+function ParkingModal({
+  resident,
+  slots,
+  onClose,
+}: {
+  resident: Resident;
+  slots: ParkingSlot[];
+  onClose: () => void;
+}) {
+  // Lock the page scroll behind the modal + close on Esc
+  useEffect(() => {
+    const html = document.documentElement;
+    const body = document.body;
+    const prevHtml = html.style.overflow;
+    const prevBody = body.style.overflow;
+    html.style.overflow = "hidden";
+    body.style.overflow = "hidden";
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === "Escape") onClose();
+    };
+    window.addEventListener("keydown", onKey);
+    return () => {
+      html.style.overflow = prevHtml;
+      body.style.overflow = prevBody;
+      window.removeEventListener("keydown", onKey);
+    };
+  }, [onClose]);
+
+  return createPortal(
+    // Dark backdrop with the modal centered on screen. Click outside closes it
+    <motion.div
+      initial={{ opacity: 0 }}
+      animate={{ opacity: 1 }}
+      exit={{ opacity: 0 }}
+      transition={{ duration: 0.25 }}
+      onClick={onClose}
+      className="fixed inset-0 z-100 flex items-center justify-center bg-black/70 p-3 backdrop-blur-sm sm:p-5"
+    >
+      {/* Modal: full width on mobile, max-w-md from sm screens */}
+      <motion.div
+        initial={{ opacity: 0, scale: 0.95, y: 20 }}
+        animate={{ opacity: 1, scale: 1, y: 0 }}
+        exit={{ opacity: 0, scale: 0.95, y: 20 }}
+        transition={{ duration: 0.4, ease: EASE }}
+        onClick={(e) => e.stopPropagation()}
+        className="flex max-h-full w-full max-w-full flex-col overflow-hidden rounded-2xl border border-[#272D39] bg-[#10131A] text-white shadow-2xl sm:max-w-md"
+      >
+        {/* Header */}
+        <div className="flex shrink-0 items-start justify-between gap-3 p-3.5 pb-2 sm:p-4 sm:pb-2">
+          <div className="flex min-w-0 items-center gap-2.5">
+            <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-linear-to-br from-[#6C63FF] to-[#4DA3FF]">
+              <Car className="h-4 w-4 text-white" />
+            </span>
+            <div className="min-w-0">
+              <h2 className="text-sm font-bold text-white">Parking Details</h2>
+              <p className="truncate text-[10px] text-slate-400">
+                {resident.name} • {resident.unit}
+              </p>
+            </div>
+          </div>
+          <button
+            type="button"
+            onClick={onClose}
+            aria-label="Close"
+            className="shrink-0 cursor-pointer rounded-lg p-1.5 text-slate-300 hover:bg-white/5 hover:text-white"
+          >
+            <X className="h-4 w-4" />
+          </button>
+        </div>
+
+        {/* Body: scrolls without a visible scrollbar */}
+        <div
+          className={`mt-2 min-h-0 flex-1 overflow-y-auto overscroll-contain px-3.5 sm:px-4 ${noScrollbar}`}
+        >
+          <div className="rounded-xl border border-[#272D39] p-3.5">
+            <p className="mb-3 text-[11px] text-slate-400">
+              Total allocated slots:{" "}
+              <b className="text-slate-200">{slots.length}</b>
+            </p>
+
+            {slots.length === 0 ? (
+              <p className="py-6 text-center text-xs text-slate-500">
+                No parking allocated
+              </p>
+            ) : (
+              <div className="flex flex-col gap-3">
+                {slots.map((s) => (
+                  <div
+                    key={s.slot}
+                    className="rounded-lg border border-[#272D39] bg-white/3 p-3"
+                  >
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="flex min-w-0 items-center gap-2">
+                        <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-md bg-white text-amber-500">
+                          <Car className="h-3.5 w-3.5" />
+                        </span>
+                        <span className="truncate text-xs font-semibold text-amber-500">
+                          {s.slot}
+                        </span>
+                      </span>
+                      <Badge tone="green">Allocated</Badge>
+                    </div>
+                    <div className="mt-3 grid grid-cols-1 gap-2 border-t border-[#272D39] pt-3 text-[11px] min-[360px]:grid-cols-2">
+                      <p>
+                        <span className="text-slate-400">Type: </span>
+                        {s.parkingType}
+                      </p>
+                      <p>
+                        <span className="text-slate-400">Area: </span>
+                        {s.area}
+                      </p>
+                      <p className="min-[360px]:col-span-2">
+                        <span className="text-slate-400">Vehicle: </span>
+                        {s.vehicle}
+                      </p>
+                    </div>
+                  </div>
+                ))}
+              </div>
+            )}
+          </div>
+          <div className="h-3" />
+        </div>
+
+        {/* Footer */}
+        <div className="flex shrink-0 items-center justify-end gap-2 border-t border-[#272D39] p-3.5 sm:p-4">
+          <button
+            type="button"
+            onClick={onClose}
+            className="cursor-pointer rounded-lg border border-[#272D39] px-3.5 py-1.5 text-[11px] font-semibold text-white hover:bg-white/5 max-sm:flex-1"
+          >
+            Close
+          </button>
+        </div>
+      </motion.div>
+    </motion.div>,
+    document.body,
+  );
+}
+
 /* ---------- Page ---------- */
 
 export default function ResidentsPage() {
   const [query, setQuery] = useState("");
   const [page, setPage] = useState(1);
+  const [parkingId, setParkingId] = useState<number | null>(null); // resident shown in the Parking modal
   // Open action menu (fixed position so the table scroll area never clips it)
   const [menu, setMenu] = useState<{
     id: number;
@@ -259,6 +437,9 @@ export default function ResidentsPage() {
       ),
     );
   }, [query]);
+
+  // Resident selected for the Parking modal
+  const parkingResident = residents.find((r) => r.id === parkingId) ?? null;
 
   // Close the action menu on outside click, scroll or resize
   useEffect(() => {
@@ -278,10 +459,16 @@ export default function ResidentsPage() {
     e.stopPropagation();
     if (menu?.id === id) return setMenu(null);
     const rect = e.currentTarget.getBoundingClientRect();
-    // Menu is ~170px wide and ~190px tall; flip up if there is no room below
+    // Menu is ~170px wide and ~220px tall; flip up if there is no room below
     const top =
-      rect.bottom + 190 > window.innerHeight ? rect.top - 190 : rect.bottom + 6;
+      rect.bottom + 220 > window.innerHeight ? rect.top - 220 : rect.bottom + 6;
     setMenu({ id, top, left: rect.right - 170 });
+  };
+
+  // Menu item click: View Parking opens the Parking modal, then the menu closes
+  const handleMenuAction = (label: string) => {
+    if (label === "View Parking" && menu) setParkingId(menu.id);
+    setMenu(null);
   };
 
   const pages = [1, 2, 3, 4, 5];
@@ -626,6 +813,18 @@ export default function ResidentsPage() {
         </motion.div>
       </motion.div>
 
+      {/* Parking modal */}
+      <AnimatePresence>
+        {parkingResident && (
+          <ParkingModal
+            key={parkingResident.id}
+            resident={parkingResident}
+            slots={parkingByResident[parkingResident.id] ?? []}
+            onClose={() => setParkingId(null)}
+          />
+        )}
+      </AnimatePresence>
+
       {/* Action dropdown (fixed, outside the scroll area) */}
       {menu && (
         <div
@@ -637,7 +836,7 @@ export default function ResidentsPage() {
             <button
               key={label}
               type="button"
-              onClick={() => setMenu(null)}
+              onClick={() => handleMenuAction(label)}
               className={`flex w-full cursor-pointer items-center gap-2 rounded-md px-3 py-2 text-left text-xs font-medium transition ${
                 danger
                   ? "text-red-400 hover:bg-red-500/10"

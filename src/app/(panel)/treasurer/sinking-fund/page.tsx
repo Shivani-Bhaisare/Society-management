@@ -1012,7 +1012,6 @@ export default function SinkingFundPage() {
             <table className="w-full min-w-250 text-left text-[11px]">
               <thead className="text-slate-400">
                 <tr>
-                  <th className={th}>#</th>
                   <th className={th}>Fund Name</th>
                   <th className={th}>Purpose</th>
                   <th className={th}>Opening Balance</th>
@@ -1021,7 +1020,7 @@ export default function SinkingFundPage() {
                   <th className={th}>Closing Balance</th>
                   <th className={th}>Target Amount</th>
                   <th className={th}>Status</th>
-                  <th className={`${th} text-center`}>Actions</th>
+                  <th className={`${th} text-center`}>Action</th>
                 </tr>
               </thead>
               <tbody>
@@ -1034,7 +1033,6 @@ export default function SinkingFundPage() {
                     transition={{ duration: 0.5, ease: EASE, delay: i * 0.05 }}
                     className="hover:bg-white/2"
                   >
-                    <td className={`${td} text-slate-400`}>{i + 1}</td>
                     <td className={`${td} font-medium`}>{f.name}</td>
                     <td className={`${td} max-w-44 text-slate-400`}>{f.purpose}</td>
                     <td className={`${td} whitespace-nowrap text-slate-300`}>
@@ -1072,7 +1070,7 @@ export default function SinkingFundPage() {
                 {list.length === 0 && (
                   <tr>
                     <td
-                      colSpan={10}
+                      colSpan={9}
                       className={`${td} py-8 text-center text-slate-500`}
                     >
                       No funds found
@@ -1148,26 +1146,16 @@ export default function SinkingFundPage() {
             <Pencil className="h-3.5 w-3.5" /> Edit
           </button>
 
-          {/* Divider */}
-          <div className="my-1 border-t border-[#272D39]" />
-
           {/* Status option: the status the fund is not in right now */}
           <button
             type="button"
             role="menuitem"
             onClick={() => toggleStatus(menuFund)}
-            className={`${menuBtn} ${
-              menuFund.status === "Active"
-                ? "hover:text-slate-200"
-                : "hover:text-emerald-400"
-            }`}
+            className={menuBtn}
           >
             <Power className="h-3.5 w-3.5" /> Mark as{" "}
             {menuFund.status === "Active" ? "Inactive" : "Active"}
           </button>
-
-          {/* Divider */}
-          <div className="my-1 border-t border-[#272D39]" />
 
           {/* Delete: opens the confirm popup */}
           <button

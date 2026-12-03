@@ -590,17 +590,15 @@ export default function AgendaPage() {
             <table className="w-full min-w-[580px] text-left text-[11px]">
               <thead className="text-slate-400">
                 <tr>
-                  <th className={`${th} w-10`}>#</th>
                   <th className={th}>Title</th>
                   <th className={th}>Meeting</th>
                   <th className={th}>Status</th>
-                  <th className={`${th} text-center`}>Actions</th>
+                  <th className={`${th} text-center`}>Action</th>
                 </tr>
               </thead>
               <tbody>
-                {list.map((a, i) => (
+                {list.map((a) => (
                   <tr key={a.id} className="hover:bg-white/[0.02]">
-                    <td className={`${td} text-slate-400`}>{i + 1}</td>
                     <td className={`${td} font-medium`}>{a.title}</td>
                     <td className={`${td} text-slate-400`}>{a.meeting}</td>
                     <td className={td}><Badge tone={tone[a.status]}>{a.status}</Badge></td>
@@ -622,7 +620,7 @@ export default function AgendaPage() {
                 {/* Empty state */}
                 {list.length === 0 && (
                   <tr>
-                    <td colSpan={5} className={`${td} py-8 text-center text-slate-500`}>
+                    <td colSpan={4} className={`${td} py-8 text-center text-slate-500`}>
                       No agenda items found
                     </td>
                   </tr>

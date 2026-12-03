@@ -26,6 +26,10 @@ import {
   Wrench,
   ReceiptText,
   Calculator,
+  HandCoins,
+  Flame,
+    MessagesSquare,
+      Boxes,
   // Icons used by the treasurer menu
   BookOpen,
   PieChart,
@@ -86,11 +90,11 @@ export const roleMenus: Record<Role, NavLink[]> = {
   label: "Finance",
   icon: Landmark,
   children: [
-    { href: "/president/finance/overview", label: "Finance Overview" },
-    { href: "/president/finance/maintenance-billing", label: "Maintenance & Billing" },
-    { href: "/president/finance/payment", label: "Payment" },
-    { href: "/president/finance/accounting", label: "Accounting" },
-    { href: "/president/finance/expenses", label: "Expenses" },
+    { href: "/president/finance-overview", label: "Finance Overview" },
+    { href: "/president/maintenance-billing", label: "Maintenance & Billing" },
+    { href: "/president/payment", label: "Payment" },
+    { href: "/president/accounting", label: "Accounting" },
+    { href: "/president/expenses", label: "Expenses" },
   ],
 },
     {
@@ -98,13 +102,13 @@ export const roleMenus: Record<Role, NavLink[]> = {
       label: "Maintenance & Billing",
       icon: Receipt,
     },
-    {
-      href: "/president/payments",
-      label: "Payments",
-      icon: CreditCard,
+        {
+      href: "/president/collections-receivables",
+      label: "Collections & Receivables",
+      icon: HandCoins,
     },
     {
-      href: "/president/visitors",
+      href: "/president/visitors-security",
       label: "Visitors & Security",
       icon: ShieldCheck,
     },
@@ -118,6 +122,27 @@ export const roleMenus: Record<Role, NavLink[]> = {
       label: "Complaints",
       icon: MessageSquareWarning,
     },
+    {
+      href: "/president/fire-emergency",
+      label: "Fire & Emergency Management",
+      icon: Flame,
+    },
+        {
+      href: "/president/communication-center",
+      label: "Communication Center",
+      icon: MessagesSquare,
+    },
+        {
+      href: "/president/digital-voting",
+      label: "Digital Voting & Polls",
+      icon: Vote,
+    },
+        {
+      href: "/president/assets-amc",
+      label: "Assets & AMC Management",
+      icon: Boxes,
+    },
+
     {
       href: "/president/amenities",
       label: "Amenities",

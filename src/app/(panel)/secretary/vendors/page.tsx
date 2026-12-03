@@ -145,12 +145,12 @@ const statusTone: Record<State, "green" | "orange" | "red" | "gray"> = {
   Expired: "red",
 };
 
-// Icon + hover colour of each status option in the three-dot dropdown
-const statusIcon: Record<State, { icon: LucideIcon; cls: string }> = {
-  Active: { icon: CheckCircle2, cls: "hover:text-emerald-400" },
-  Pending: { icon: Clock3, cls: "hover:text-amber-400" },
-  Inactive: { icon: Ban, cls: "hover:text-slate-200" },
-  Expired: { icon: TimerReset, cls: "hover:text-red-400" },
+// Icon of each status option in the three-dot dropdown
+const statusIcon: Record<State, { icon: LucideIcon }> = {
+  Active: { icon: CheckCircle2 },
+  Pending: { icon: Clock3 },
+  Inactive: { icon: Ban },
+  Expired: { icon: TimerReset },
 };
 
 /* ---------- Shared styles (same as dashboard) ---------- */
@@ -942,7 +942,7 @@ export default function VendorsPage() {
                   <th className={th}>Contract</th>
                   <th className={th}>Rating</th>
                   <th className={th}>Status</th>
-                  <th className={`${th} text-center`}>Actions</th>
+                  <th className={`${th} text-center`}>Action</th>
                 </tr>
               </thead>
               <tbody>
@@ -1022,7 +1022,7 @@ export default function VendorsPage() {
               </div>
             </dl>
 
-            <div className="mt-3 flex justify-end border-t border-[#272D39] pt-2">
+            <div className="mt-3 flex justify-end pt-2">
               <Actions
                 vendor={v}
                 menuOpen={menu?.id === v.id}
@@ -1084,29 +1084,23 @@ export default function VendorsPage() {
             <Phone className="h-3.5 w-3.5" /> Call Vendor
           </a>
 
-          {/* Divider */}
-          <div className="my-1 border-t border-[#272D39]" />
-
           {/* Status options: every status except the current one */}
           {states
             .filter((s) => s !== menuVendor.status)
             .map((s) => {
-              const { icon: StatusIcon, cls } = statusIcon[s];
+              const { icon: StatusIcon } = statusIcon[s];
               return (
                 <button
                   key={s}
                   type="button"
                   role="menuitem"
                   onClick={() => changeStatus(menuVendor, s)}
-                  className={`${menuBtn} ${cls}`}
+                  className={menuBtn}
                 >
                   <StatusIcon className="h-3.5 w-3.5" /> Mark as {s}
                 </button>
               );
             })}
-
-          {/* Divider */}
-          <div className="my-1 border-t border-[#272D39]" />
 
           {/* Delete: opens the confirm popup */}
           <button

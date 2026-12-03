@@ -463,7 +463,7 @@ export default function AccountsPayablePage() {
                   <th className={th}>Amount</th>
                   <th className={th}>Balance</th>
                   <th className={th}>Status</th>
-                  <th className={`${th} text-right`}>Actions</th>
+                  <th className={`${th} text-right`}>Action</th>
                 </tr>
               </thead>
               <tbody>

@@ -257,12 +257,12 @@ const workTone: Record<WStatus, Tone> = {
 const assetStatuses: AStatus[] = ["Active", "Due", "In Repair", "Overdue"];
 const priorities: Priority[] = ["Critical", "High", "Medium", "Low"];
 
-// Icon + hover colour of each status option in the three-dot dropdown
-const statusIcon: Record<AStatus, { icon: LucideIcon; cls: string }> = {
-  Active: { icon: CheckCircle2, cls: "hover:text-emerald-400" },
-  Due: { icon: Clock3, cls: "hover:text-amber-400" },
-  "In Repair": { icon: Wrench, cls: "hover:text-[#A29CFF]" },
-  Overdue: { icon: AlertTriangle, cls: "hover:text-red-400" },
+// Icon of each status option in the three-dot dropdown
+const statusIcon: Record<AStatus, { icon: LucideIcon }> = {
+  Active: { icon: CheckCircle2 },
+  Due: { icon: Clock3 },
+  "In Repair": { icon: Wrench },
+  Overdue: { icon: AlertTriangle },
 };
 
 // Colours for newly scheduled services (cycled)
@@ -1396,12 +1396,12 @@ export default function AssetsMaintenancePage() {
                     <th className={th}>Last Service</th>
                     <th className={th}>Next Service</th>
                     <th className={th}>Status</th>
-                    <th className={th} />
+                    <th className={th}>Action</th>
                   </tr>
                 </thead>
                 <tbody>
                   {list.map((a) => (
-                    <tr key={a.id}>
+                    <tr key={a.id} className="hover:bg-white/[0.02]">
                       <td className={`${td} text-slate-400`}>{a.id}</td>
                       <td className={`${td} font-medium`}>{a.n}</td>
                       <td className={`${td} text-slate-400`}>{a.cat}</td>
@@ -1648,7 +1648,7 @@ export default function AssetsMaintenancePage() {
                 </thead>
                 <tbody>
                   {orders.slice(0, 4).map((w) => (
-                    <tr key={w.id}>
+                    <tr key={w.id} className="hover:bg-white/[0.02]">
                       <td className={`${td} text-slate-400`}>{w.id}</td>
                       <td className={`${td} font-medium`}>{w.t}</td>
                       <td className={`${td} text-slate-400`}>{w.a}</td>
@@ -1749,29 +1749,23 @@ export default function AssetsMaintenancePage() {
             <CalendarPlus className="h-3.5 w-3.5" /> Schedule Service
           </button>
 
-          {/* Divider */}
-          <div className="my-1 border-t border-[#272D39]" />
-
           {/* Status options: every status except the current one */}
           {assetStatuses
             .filter((s) => s !== menuAsset.st)
             .map((s) => {
-              const { icon: StatusIcon, cls } = statusIcon[s];
+              const { icon: StatusIcon } = statusIcon[s];
               return (
                 <button
                   key={s}
                   type="button"
                   role="menuitem"
                   onClick={() => changeStatus(menuAsset, s)}
-                  className={`${menuItemCls} ${cls}`}
+                  className={menuItemCls}
                 >
                   <StatusIcon className="h-3.5 w-3.5" /> Mark as {s}
                 </button>
               );
             })}
-
-          {/* Divider */}
-          <div className="my-1 border-t border-[#272D39]" />
 
           {/* Delete: opens the confirm popup */}
           <button

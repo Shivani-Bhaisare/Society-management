@@ -5,7 +5,7 @@ import Image from 'next/image'
 import Link from 'next/link'
 import { motion, type Variants } from 'framer-motion'
 import {
-  Building2, Users, Home, KeyRound, MapPin, ChevronDown, Pencil,
+  Building2, Users, Home, KeyRound, ChevronDown, Pencil,
   UserPlus, Megaphone, CalendarDays, Waves, Dumbbell, Car, Trees, PartyPopper,
 } from 'lucide-react'
 import { Card, Badge } from '@/Components/ui'
@@ -93,7 +93,7 @@ export default function SocietyPage() {
         <motion.div variants={item}>
           <h1 className="text-xl font-bold sm:text-2xl">Society Overview</h1>
           <p className="flex items-center gap-1 text-xs text-slate-400">
-            <MapPin className="h-3 w-3" /> Green Valley Residency • Jaipur, Rajasthan
+            Green Valley Residency • Jaipur, Rajasthan
           </p>
         </motion.div>
 

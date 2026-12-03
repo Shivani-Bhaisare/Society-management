@@ -595,7 +595,7 @@ export default function NoticesPage() {
                   <th className={th}>Priority</th>
                   <th className={th}>Status</th>
                   <th className={th}>Date</th>
-                  <th className={`${th} text-center`}>Actions</th>
+                  <th className={`${th} text-center`}>Action</th>
                 </tr>
               </thead>
               <tbody>

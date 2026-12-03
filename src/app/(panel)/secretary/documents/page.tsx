@@ -1,12 +1,12 @@
 'use client'
 
-import { useMemo, useState } from 'react'
-import { motion, type Variants } from 'framer-motion'
+import { useEffect, useMemo, useRef, useState } from 'react'
+import { AnimatePresence, motion, type Variants } from 'framer-motion'
 import {
-  Search, Upload, Eye, Download, EllipsisVertical, Folder, FileText,
+  Search, Upload, Eye, Download, EllipsisVertical, Folder, FileText, Trash2, CheckCircle2, X,
 } from 'lucide-react'
 import { Card } from '@/Components/ui'
-import UploadDocumentModal, { type DocumentPayload } from '@/Components/UploadDocumentModal'
+import UploadDocumentModal, { type DocumentPayload } from '@/Components/AdduploadDocumentsModal'
 
 /* ---------- Animation ---------- */
 
@@ -52,6 +52,19 @@ type FolderRow = {
   cat: Category | 'All'
 }
 
+// State of the three-dot dropdown (which row is open and where to draw it)
+type RowMenu = { id: number; top: number; left: number }
+
+// Which popup is open (null = none)
+type ModalState =
+  | { type: 'view'; doc: DocRow }
+  | { type: 'delete'; doc: DocRow }
+  | null
+
+// Dropdown size used for positioning
+const MENU_WIDTH = 184
+const MENU_HEIGHT = 130
+
 /* ---------- Data (replace with API later) ---------- */
 const baseFolders: FolderRow[] = [
   { label: 'All Documents', count: 48, cat: 'All' },
@@ -94,6 +107,10 @@ const fileColor = (name: string) => {
 const th = 'bg-white/[0.04] px-2 py-2 font-medium first:rounded-l-md last:rounded-r-md'
 const td = 'border-t border-[#272D39] px-2 py-2.5'
 
+// Shared style of every plain item inside the 3-dot action menu
+const menuItemCls =
+  'flex w-full cursor-pointer items-center gap-2 rounded-md px-2.5 py-2 text-left text-slate-300 transition-colors hover:bg-white/5'
+
 /* ---------- Small pieces ---------- */
 function FileIcon({ name }: { name: string }) {
   return (
@@ -103,37 +120,192 @@ function FileIcon({ name }: { name: string }) {
   )
 }
 
-function Actions({ doc }: { doc: DocRow }) {
+// Row actions: a single 3-dot button that opens the action menu (used in both the table and the phone cards)
+function Actions({
+  doc,
+  menuOpen,
+  onMore,
+}: {
+  doc: DocRow
+  menuOpen: boolean
+  onMore: (e: React.MouseEvent<HTMLButtonElement>) => void
+}) {
   return (
-    <div className="flex items-center gap-0.5 text-slate-400">
-      {/* View: a newly uploaded document opens in a new tab */}
-      <button
-        type="button"
-        aria-label="View"
-        onClick={() => doc.url && window.open(doc.url, '_blank')}
-        className="rounded-md p-1.5 hover:bg-white/5 hover:text-white"
+    <button
+      type="button"
+      data-menu-btn
+      title="More actions"
+      aria-label={`Open actions menu for ${doc.name}`}
+      aria-haspopup="menu"
+      aria-expanded={menuOpen}
+      onClick={onMore}
+      className={`inline-flex h-7 w-7 cursor-pointer items-center justify-center rounded-md border border-[#272D39] text-slate-300 transition hover:bg-white/5 hover:text-white active:scale-90 ${
+        menuOpen ? 'bg-white/5 text-white' : ''
+      }`}
+    >
+      <EllipsisVertical className="h-3.5 w-3.5" />
+    </button>
+  )
+}
+
+/* ---------- Shared popup parts ---------- */
+
+// Popup shell: dark overlay + panel + header + close button (Esc and outside click also close it)
+function Modal({
+  title,
+  sub,
+  onClose,
+  width = 'max-w-md',
+  children,
+}: {
+  title: string
+  sub?: string
+  onClose: () => void
+  width?: string
+  children: React.ReactNode
+}) {
+  // Close on Esc + lock page scroll while the popup is open
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => e.key === 'Escape' && onClose()
+    document.body.style.overflow = 'hidden'
+    window.addEventListener('keydown', onKey)
+    return () => {
+      document.body.style.overflow = ''
+      window.removeEventListener('keydown', onKey)
+    }
+  }, [onClose])
+
+  return (
+    <motion.div
+      initial={{ opacity: 0 }}
+      animate={{ opacity: 1 }}
+      exit={{ opacity: 0 }}
+      transition={{ duration: 0.2 }}
+      onClick={onClose}
+      className="fixed inset-0 z-70 flex items-center justify-center bg-black/60 p-4 backdrop-blur-sm"
+    >
+      <motion.div
+        onClick={(e) => e.stopPropagation()}
+        initial={{ opacity: 0, y: 24, scale: 0.96 }}
+        animate={{ opacity: 1, y: 0, scale: 1 }}
+        exit={{ opacity: 0, y: 24, scale: 0.96 }}
+        transition={{ duration: 0.3, ease: EASE }}
+        className={`flex max-h-[90vh] w-full ${width} flex-col rounded-xl border border-[#272D39] bg-[#10131A] p-5 text-white shadow-2xl`}
       >
-        <Eye className="h-3.5 w-3.5" />
-      </button>
-      {/* Download: a newly uploaded document gets downloaded */}
-      {doc.url ? (
-        <a
-          href={doc.url}
-          download={doc.name}
-          aria-label="Download"
-          className="rounded-md p-1.5 hover:bg-white/5 hover:text-white"
-        >
-          <Download className="h-3.5 w-3.5" />
-        </a>
-      ) : (
-        <button type="button" aria-label="Download" className="rounded-md p-1.5 hover:bg-white/5 hover:text-white">
-          <Download className="h-3.5 w-3.5" />
-        </button>
-      )}
-      <button type="button" aria-label="More" className="rounded-md p-1.5 hover:bg-white/5 hover:text-white">
-        <EllipsisVertical className="h-3.5 w-3.5" />
-      </button>
+        {/* Header */}
+        <div className="flex items-start justify-between gap-3">
+          <div className="min-w-0">
+            <h2 className="text-base font-bold">{title}</h2>
+            {sub && <p className="truncate text-[11px] text-slate-400">{sub}</p>}
+          </div>
+          <button
+            type="button"
+            onClick={onClose}
+            aria-label="Close"
+            className="cursor-pointer rounded-md p-1.5 text-slate-400 hover:bg-white/5 hover:text-white"
+          >
+            <X className="h-4 w-4" />
+          </button>
+        </div>
+
+        {/* Content (scrolls when long) */}
+        <div className="mt-4 min-h-0 flex-1 overflow-y-auto">{children}</div>
+      </motion.div>
+    </motion.div>
+  )
+}
+
+// One detail row (label on the left, value on the right)
+function DetailRow({ label, value }: { label: string; value: string }) {
+  return (
+    <div className="flex items-center justify-between gap-3 border-t border-[#272D39] py-2 text-[11px] first:border-t-0">
+      <span className="shrink-0 text-slate-400">{label}</span>
+      <span className="min-w-0 break-words text-right font-medium text-slate-200">{value}</span>
     </div>
+  )
+}
+
+/* ---------- View Details popup ---------- */
+
+function ViewDocModal({ doc, onClose }: { doc: DocRow; onClose: () => void }) {
+  return (
+    <Modal title="Document Details" sub={doc.name} onClose={onClose} width="max-w-sm">
+      {/* File */}
+      <div className="flex items-center gap-3 rounded-lg border border-[#272D39] bg-white/3 px-3 py-2">
+        <FileIcon name={doc.name} />
+        <div className="min-w-0">
+          <p className="truncate text-xs font-semibold">{doc.name}</p>
+          <p className="text-[10px] text-slate-400">{doc.size}</p>
+        </div>
+      </div>
+
+      {/* Details */}
+      <div className="mt-2 rounded-lg border border-[#272D39] bg-white/3 px-3">
+        <DetailRow label="Document No." value={`#${doc.id}`} />
+        <DetailRow label="Name" value={doc.name} />
+        <DetailRow label="Category" value={doc.category} />
+        <DetailRow label="Uploaded By" value={doc.by} />
+        <DetailRow label="Date" value={doc.date} />
+        <DetailRow label="Size" value={doc.size} />
+      </div>
+
+      <div className="mt-4 flex justify-end gap-2">
+        <button
+          type="button"
+          onClick={onClose}
+          className="cursor-pointer rounded-lg border border-[#272D39] px-4 py-2 text-xs font-semibold text-slate-300 transition hover:bg-white/5 active:scale-95"
+        >
+          Close
+        </button>
+        {/* Open file: only for a newly uploaded document (it has a local link) */}
+        {doc.url && (
+          <button
+            type="button"
+            onClick={() => window.open(doc.url, '_blank')}
+            className="cursor-pointer rounded-lg bg-linear-to-r from-[#6C63FF] to-[#4DA3FF] px-4 py-2 text-xs font-semibold text-white transition hover:opacity-90 active:scale-95"
+          >
+            Open File
+          </button>
+        )}
+      </div>
+    </Modal>
+  )
+}
+
+/* ---------- Delete confirm popup ---------- */
+
+function DeleteDocConfirm({
+  doc,
+  onClose,
+  onConfirm,
+}: {
+  doc: DocRow
+  onClose: () => void
+  onConfirm: () => void
+}) {
+  return (
+    <Modal title="Delete Document" sub="This action cannot be undone." onClose={onClose} width="max-w-sm">
+      <p className="text-xs text-slate-300">
+        Are you sure you want to delete{' '}
+        <span className="font-semibold text-white">{doc.name}</span>?
+      </p>
+      <div className="mt-5 flex justify-end gap-2">
+        <button
+          type="button"
+          onClick={onClose}
+          className="cursor-pointer rounded-lg border border-[#272D39] px-4 py-2 text-xs font-semibold text-slate-300 transition hover:bg-white/5 active:scale-95"
+        >
+          Cancel
+        </button>
+        <button
+          type="button"
+          onClick={onConfirm}
+          className="cursor-pointer rounded-lg bg-red-500 px-4 py-2 text-xs font-semibold text-white transition hover:bg-red-600 active:scale-95"
+        >
+          Delete
+        </button>
+      </div>
+    </Modal>
   )
 }
 
@@ -141,11 +313,54 @@ function Actions({ doc }: { doc: DocRow }) {
 export default function DocumentsPage() {
   // Documents data + modal state
   const [items, setItems] = useState<DocRow[]>(initialDocs)
-  const [uploaded, setUploaded] = useState<Category[]>([]) // categories of the new documents
   const [showUploadModal, setShowUploadModal] = useState(false)
 
   const [q, setQ] = useState('')
   const [cat, setCat] = useState<Category | 'All'>('All')
+
+  // Popup that is open (null = closed) + success message
+  const [modal, setModal] = useState<ModalState>(null)
+  const [toast, setToast] = useState('')
+
+  // Three-dot dropdown state
+  const [menu, setMenu] = useState<RowMenu | null>(null)
+  const menuRef = useRef<HTMLDivElement>(null)
+
+  const close = () => setModal(null)
+
+  // Hide the success message after 3 seconds
+  useEffect(() => {
+    if (!toast) return
+    const t = setTimeout(() => setToast(''), 3000)
+    return () => clearTimeout(t)
+  }, [toast])
+
+  // Close the dropdown on outside click, Escape key or page scroll
+  useEffect(() => {
+    if (!menu) return
+
+    const onMouseDown = (e: MouseEvent) => {
+      const target = e.target as HTMLElement
+      // Ignore clicks on the dropdown itself and on the three-dot buttons (they toggle on their own)
+      if (menuRef.current?.contains(target) || target.closest('[data-menu-btn]')) return
+      setMenu(null)
+    }
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setMenu(null)
+    }
+    const onScroll = () => setMenu(null)
+
+    document.addEventListener('mousedown', onMouseDown)
+    document.addEventListener('keydown', onKeyDown)
+    window.addEventListener('scroll', onScroll, true)
+    window.addEventListener('resize', onScroll)
+    return () => {
+      document.removeEventListener('mousedown', onMouseDown)
+      document.removeEventListener('keydown', onKeyDown)
+      window.removeEventListener('scroll', onScroll, true)
+      window.removeEventListener('resize', onScroll)
+    }
+  }, [menu])
 
   // Add the new document from the modal to the table
   function handleSave(d: DocumentPayload) {
@@ -161,19 +376,60 @@ export default function DocumentsPage() {
       url: URL.createObjectURL(d.file),
     }
     setItems((prev) => [newDoc, ...prev])
-    setUploaded((prev) => [...prev, category])
   }
 
-  // Folder counts (increase when a new document is uploaded)
+  // Download: a newly uploaded document gets downloaded (replace with an API call later)
+  const downloadDoc = (d: DocRow) => {
+    setMenu(null)
+    if (!d.url) {
+      setToast('No file available to download (demo document)')
+      return
+    }
+    const link = document.createElement('a')
+    link.href = d.url
+    link.download = d.name
+    document.body.appendChild(link)
+    link.click()
+    link.remove()
+    setToast(`${d.name} downloaded`)
+  }
+
+  // Delete: removes the document (replace with an API call later)
+  const handleDelete = () => {
+    if (modal?.type !== 'delete') return
+    const { doc } = modal
+    setItems((prev) => prev.filter((x) => x.id !== doc.id))
+    setToast(`${doc.name} deleted`)
+    close()
+  }
+
+  // Three-dot click: toggle the dropdown under the clicked button (flips up near the bottom of the screen)
+  const toggleMenu = (e: React.MouseEvent<HTMLButtonElement>, id: number) => {
+    if (menu?.id === id) {
+      setMenu(null)
+      return
+    }
+    const rect = e.currentTarget.getBoundingClientRect()
+    const openUp = rect.bottom + MENU_HEIGHT + 8 > window.innerHeight
+    setMenu({
+      id,
+      top: openUp ? rect.top - MENU_HEIGHT - 4 : rect.bottom + 4,
+      left: Math.max(8, rect.right - MENU_WIDTH),
+    })
+  }
+
+  // The document the open dropdown belongs to
+  const menuDoc = menu ? items.find((d) => d.id === menu.id) : null
+
+  // Folder counts (follow upload and delete: demo base count - demo docs + current docs)
   const folders = useMemo(
     () =>
-      baseFolders.map((f) => ({
-        ...f,
-        count:
-          f.count +
-          (f.cat === 'All' ? uploaded.length : uploaded.filter((c) => c === f.cat).length),
-      })),
-    [uploaded],
+      baseFolders.map((f) => {
+        const demo = f.cat === 'All' ? initialDocs.length : initialDocs.filter((d) => d.category === f.cat).length
+        const now = f.cat === 'All' ? items.length : items.filter((d) => d.category === f.cat).length
+        return { ...f, count: f.count - demo + now }
+      }),
+    [items],
   )
 
   const list = useMemo(() => {
@@ -292,7 +548,7 @@ export default function DocumentsPage() {
                       <th className={th}>Uploaded By</th>
                       <th className={th}>Date</th>
                       <th className={th}>Size</th>
-                      <th className={th}>Actions</th>
+                      <th className={th}>Action</th>
                     </tr>
                   </thead>
                   <tbody>
@@ -308,7 +564,13 @@ export default function DocumentsPage() {
                         <td className={`${td} text-slate-400`}>{d.by}</td>
                         <td className={`${td} text-slate-400`}>{d.date}</td>
                         <td className={`${td} text-slate-400`}>{d.size}</td>
-                        <td className={td}><Actions doc={d} /></td>
+                        <td className={td}>
+                          <Actions
+                            doc={d}
+                            menuOpen={menu?.id === d.id}
+                            onMore={(e) => toggleMenu(e, d.id)}
+                          />
+                        </td>
                       </tr>
                     ))}
                   </tbody>
@@ -349,7 +611,11 @@ export default function DocumentsPage() {
                 </dl>
 
                 <div className="mt-3 flex justify-end border-t border-[#272D39] pt-2">
-                  <Actions doc={d} />
+                  <Actions
+                    doc={d}
+                    menuOpen={menu?.id === d.id}
+                    onMore={(e) => toggleMenu(e, d.id)}
+                  />
                 </div>
               </motion.div>
             ))}
@@ -364,12 +630,90 @@ export default function DocumentsPage() {
         </div>
       </motion.div>
 
+      {/* Three-dot dropdown: fixed position so the table's overflow does not clip it */}
+      {menu && menuDoc && (
+        <div
+          ref={menuRef}
+          role="menu"
+          style={{ top: menu.top, left: menu.left, width: MENU_WIDTH }}
+          className="fixed z-50 overflow-hidden rounded-lg border border-[#272D39] bg-[#10131A] p-1 text-[11px] shadow-xl shadow-black/40"
+        >
+          {/* View details: opens the details popup */}
+          <button
+            type="button"
+            role="menuitem"
+            onClick={() => {
+              setModal({ type: 'view', doc: menuDoc })
+              setMenu(null)
+            }}
+            className={menuItemCls}
+          >
+            <Eye className="h-3.5 w-3.5" /> View Details
+          </button>
+
+          {/* Download the document */}
+          <button
+            type="button"
+            role="menuitem"
+            onClick={() => downloadDoc(menuDoc)}
+            className={menuItemCls}
+          >
+            <Download className="h-3.5 w-3.5" /> Download
+          </button>
+
+          {/* Delete: opens the confirm popup */}
+          <button
+            type="button"
+            role="menuitem"
+            onClick={() => {
+              setModal({ type: 'delete', doc: menuDoc })
+              setMenu(null)
+            }}
+            className="flex w-full cursor-pointer items-center gap-2 rounded-md px-2.5 py-2 text-left text-red-400 transition-colors hover:bg-red-500/10"
+          >
+            <Trash2 className="h-3.5 w-3.5" /> Delete
+          </button>
+        </div>
+      )}
+
       {/* Upload Document modal */}
       <UploadDocumentModal
         open={showUploadModal}
         onClose={() => setShowUploadModal(false)}
         onSave={handleSave}
       />
+
+      {/* Popups */}
+      <AnimatePresence>
+        {modal?.type === 'view' && (
+          <ViewDocModal key={`view-${modal.doc.id}`} doc={modal.doc} onClose={close} />
+        )}
+
+        {modal?.type === 'delete' && (
+          <DeleteDocConfirm
+            key={`delete-${modal.doc.id}`}
+            doc={modal.doc}
+            onClose={close}
+            onConfirm={handleDelete}
+          />
+        )}
+      </AnimatePresence>
+
+      {/* Success message */}
+      <AnimatePresence>
+        {toast && (
+          <motion.div
+            initial={{ opacity: 0, y: -16 }}
+            animate={{ opacity: 1, y: 0 }}
+            exit={{ opacity: 0, y: -16 }}
+            transition={{ duration: 0.3, ease: EASE }}
+            className="fixed right-4 top-20 z-80 flex max-w-[90vw] items-center gap-2 rounded-lg border border-emerald-500/30 bg-[#10131A] px-4 py-3 text-xs text-emerald-400 shadow-xl"
+          >
+            <CheckCircle2 className="h-4 w-4 shrink-0" />
+            <span>{toast}</span>
+          </motion.div>
+        )}
+      </AnimatePresence>
     </div>
   )
 }

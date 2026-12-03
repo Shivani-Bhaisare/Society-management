@@ -1,9 +1,9 @@
 'use client'
 
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { AnimatePresence, motion, type Variants } from 'framer-motion'
 import {
-  Plus, Search, SlidersHorizontal, Eye, Pencil, Trash2, ChevronDown, CheckCircle2, X,
+  Plus, Search, SlidersHorizontal, Eye, Pencil, Trash2, ChevronDown, CheckCircle2, X, MoreVertical,
   Droplets, PartyPopper, Car, Wrench, CalendarClock, Megaphone, type LucideIcon,
 } from 'lucide-react'
 import { Card, Badge } from '@/Components/ui'
@@ -51,6 +51,13 @@ type Msg = {
   icon: LucideIcon
   c: string
 }
+
+// State of the three-dot dropdown (which row is open and where to draw it)
+type RowMenu = { id: number; top: number; left: number }
+
+// Dropdown size used for positioning
+const MENU_WIDTH = 190
+const MENU_HEIGHT = 140
 
 // Initial communications list
 const initial: Msg[] = [
@@ -114,6 +121,10 @@ const th = 'bg-white/[0.04] px-2 py-2 font-medium first:rounded-l-md last:rounde
 const td = 'border-t border-[#272D39] px-2 py-2.5'
 const field =
   'w-full appearance-none rounded-lg border border-[#272D39] bg-[#10131A] px-3 py-2 text-xs text-slate-200 outline-none placeholder:text-slate-500 focus:border-[#A29CFF]/60'
+
+// Shared style of the items inside the three-dot dropdown
+const menuItemCls =
+  'flex w-full cursor-pointer items-center gap-2 rounded-md px-2.5 py-2 text-left text-slate-300 transition-colors hover:bg-white/5'
 
 /* ---------- View Details popup ---------- */
 
@@ -592,12 +603,43 @@ export default function CommunicationPage() {
   // Small success message after an action
   const [toast, setToast] = useState('')
 
+  // Three-dot dropdown state
+  const [menu, setMenu] = useState<RowMenu | null>(null)
+  const menuRef = useRef<HTMLDivElement>(null)
+
   // Hide the success message after 3 seconds
   useEffect(() => {
     if (!toast) return
     const t = setTimeout(() => setToast(''), 3000)
     return () => clearTimeout(t)
   }, [toast])
+
+  // Close the dropdown on outside click, Escape key or page scroll
+  useEffect(() => {
+    if (!menu) return
+
+    const onMouseDown = (e: MouseEvent) => {
+      const target = e.target as HTMLElement
+      // Ignore clicks on the dropdown itself and on the three-dot buttons (they toggle on their own)
+      if (menuRef.current?.contains(target) || target.closest('[data-menu-btn]')) return
+      setMenu(null)
+    }
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setMenu(null)
+    }
+    const onScroll = () => setMenu(null)
+
+    document.addEventListener('mousedown', onMouseDown)
+    document.addEventListener('keydown', onKeyDown)
+    window.addEventListener('scroll', onScroll, true)
+    window.addEventListener('resize', onScroll)
+    return () => {
+      document.removeEventListener('mousedown', onMouseDown)
+      document.removeEventListener('keydown', onKeyDown)
+      window.removeEventListener('scroll', onScroll, true)
+      window.removeEventListener('resize', onScroll)
+    }
+  }, [menu])
 
   // Add the new message from the modal to the table
   function handleSave(c: CommunicationPayload) {
@@ -631,6 +673,24 @@ export default function CommunicationPage() {
     setToast(`"${deleting.subject}" deleted`)
     setDeleting(null)
   }
+
+  // Three-dot click: toggle the dropdown under the clicked button (flips up near the bottom of the screen)
+  const toggleMenu = (e: React.MouseEvent<HTMLButtonElement>, id: number) => {
+    if (menu?.id === id) {
+      setMenu(null)
+      return
+    }
+    const rect = e.currentTarget.getBoundingClientRect()
+    const openUp = rect.bottom + MENU_HEIGHT + 8 > window.innerHeight
+    setMenu({
+      id,
+      top: openUp ? rect.top - MENU_HEIGHT - 4 : rect.bottom + 4,
+      left: Math.max(8, rect.right - MENU_WIDTH),
+    })
+  }
+
+  // The message the open dropdown belongs to
+  const menuMsg = menu ? items.find((m) => m.id === menu.id) : null
 
   // Apply tab + status + search filters
   const list = useMemo(() => {
@@ -758,7 +818,7 @@ export default function CommunicationPage() {
                       <th className={th}>Channel</th>
                       <th className={th}>Date</th>
                       <th className={th}>Status</th>
-                      <th className={`${th} text-right`}>Actions</th>
+                      <th className={th}>Action</th>
                     </tr>
                   </thead>
                   <tbody>
@@ -784,39 +844,21 @@ export default function CommunicationPage() {
                           <td className={td}><Badge tone={channelTone[m.channel]}>{m.channel}</Badge></td>
                           <td className={`${td} text-slate-400`}>{m.date}</td>
                           <td className={td}><Badge tone={statusTone[m.status]}>{m.status}</Badge></td>
-                          <td className={`${td} text-right`}>
-                            <span className="inline-flex items-center gap-0.5 text-slate-400">
-                              {/* View: opens the details popup */}
-                              <button
-                                type="button"
-                                title="View Details"
-                                aria-label="View"
-                                onClick={() => setViewing(m)}
-                                className="flex h-7 w-7 cursor-pointer items-center justify-center rounded-md transition active:scale-90 hover:bg-white/5 hover:text-white"
-                              >
-                                <Eye className="h-3.5 w-3.5" />
-                              </button>
-                              {/* Edit: opens the edit popup */}
-                              <button
-                                type="button"
-                                title="Edit"
-                                aria-label="Edit"
-                                onClick={() => setEditing(m)}
-                                className="flex h-7 w-7 cursor-pointer items-center justify-center rounded-md transition active:scale-90 hover:bg-white/5 hover:text-[#A29CFF]"
-                              >
-                                <Pencil className="h-3.5 w-3.5" />
-                              </button>
-                              {/* Delete: opens the confirm popup */}
-                              <button
-                                type="button"
-                                title="Delete"
-                                aria-label="Delete"
-                                onClick={() => setDeleting(m)}
-                                className="flex h-7 w-7 cursor-pointer items-center justify-center rounded-md text-red-400 transition active:scale-90 hover:bg-red-500/10"
-                              >
-                                <Trash2 className="h-3.5 w-3.5" />
-                              </button>
-                            </span>
+                          <td className={td}>
+                            {/* Three dot: opens the actions dropdown */}
+                            <button
+                              type="button"
+                              data-menu-btn
+                              aria-label="More actions"
+                              aria-haspopup="menu"
+                              aria-expanded={menu?.id === m.id}
+                              onClick={(e) => toggleMenu(e, m.id)}
+                              className={`inline-flex h-7 w-7 cursor-pointer items-center justify-center rounded-md border border-[#272D39] text-slate-300 transition hover:bg-white/5 hover:text-white active:scale-90 ${
+                                menu?.id === m.id ? 'bg-white/5 text-white' : ''
+                              }`}
+                            >
+                              <MoreVertical className="h-3.5 w-3.5" />
+                            </button>
                           </td>
                         </tr>
                       )
@@ -896,6 +938,55 @@ export default function CommunicationPage() {
           </motion.div>
         </motion.div>
       </div>
+
+      {/* Three-dot dropdown: fixed position so the table's overflow does not clip it */}
+      {menu && menuMsg && (
+        <div
+          ref={menuRef}
+          role="menu"
+          style={{ top: menu.top, left: menu.left, width: MENU_WIDTH }}
+          className="fixed z-50 overflow-hidden rounded-lg border border-[#272D39] bg-[#10131A] p-1 text-[11px] shadow-xl shadow-black/40"
+        >
+          {/* View details */}
+          <button
+            type="button"
+            role="menuitem"
+            onClick={() => {
+              setViewing(menuMsg)
+              setMenu(null)
+            }}
+            className={menuItemCls}
+          >
+            <Eye className="h-3.5 w-3.5" /> View Details
+          </button>
+
+          {/* Edit: opens the edit popup */}
+          <button
+            type="button"
+            role="menuitem"
+            onClick={() => {
+              setEditing(menuMsg)
+              setMenu(null)
+            }}
+            className={menuItemCls}
+          >
+            <Pencil className="h-3.5 w-3.5" /> Edit
+          </button>
+
+          {/* Delete: opens the confirm popup */}
+          <button
+            type="button"
+            role="menuitem"
+            onClick={() => {
+              setDeleting(menuMsg)
+              setMenu(null)
+            }}
+            className="flex w-full cursor-pointer items-center gap-2 rounded-md px-2.5 py-2 text-left text-red-400 transition-colors hover:bg-red-500/10"
+          >
+            <Trash2 className="h-3.5 w-3.5" /> Delete
+          </button>
+        </div>
+      )}
 
       {/* New Communication modal */}
       <AddCommunicationModal

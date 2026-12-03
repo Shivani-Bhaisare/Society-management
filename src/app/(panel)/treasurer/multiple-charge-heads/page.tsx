@@ -633,13 +633,12 @@ export default function MultipleChargeHeadsPage() {
             <table className="w-full min-w-160 text-left text-[11px]">
               <thead className="text-slate-400">
                 <tr>
-                  <th className={th}>#</th>
                   <th className={th}>Charge Name</th>
                   <th className={th}>Calculation Method</th>
                   <th className={th}>Amount / Rate</th>
                   <th className={th}>Frequency</th>
                   <th className={th}>Status</th>
-                  <th className={`${th} text-center`}>Actions</th>
+                  <th className={`${th} text-center`}>Action</th>
                 </tr>
               </thead>
               <tbody>
@@ -652,7 +651,6 @@ export default function MultipleChargeHeadsPage() {
                     transition={{ duration: 0.5, ease: EASE, delay: i * 0.05 }}
                     className="hover:bg-white/2"
                   >
-                    <td className={`${td} text-slate-400`}>{i + 1}</td>
                     <td className={`${td} font-medium`}>{c.name}</td>
                     <td className={`${td} text-slate-300`}>{c.method}</td>
                     <td className={`${td} whitespace-nowrap text-slate-300`}>
@@ -679,7 +677,7 @@ export default function MultipleChargeHeadsPage() {
                 {charges.length === 0 && (
                   <tr>
                     <td
-                      colSpan={7}
+                      colSpan={6}
                       className={`${td} py-8 text-center text-slate-500`}
                     >
                       No charge heads found
@@ -742,9 +740,6 @@ export default function MultipleChargeHeadsPage() {
             <Pencil className="h-3.5 w-3.5" /> Edit
           </button>
 
-          {/* Divider */}
-          <div className="my-1 border-t border-[#272D39]" />
-
           {/* Status option: the status the charge head is not in right now */}
           <button
             type="button"
@@ -759,9 +754,6 @@ export default function MultipleChargeHeadsPage() {
             <Power className="h-3.5 w-3.5" /> Mark as{" "}
             {menuCharge.status === "Active" ? "Inactive" : "Active"}
           </button>
-
-          {/* Divider */}
-          <div className="my-1 border-t border-[#272D39]" />
 
           {/* Delete: opens the confirm popup */}
           <button

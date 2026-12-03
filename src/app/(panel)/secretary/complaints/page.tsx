@@ -175,15 +175,12 @@ const statuses: CStatus[] = ["Open", "In Progress", "Resolved", "Overdue"];
 const towers = ["A", "B", "C", "D", "E", "F"];
 const priorities: Priority[] = ["Urgent", "High", "Medium", "Low"];
 
-// Icon + hover colour of each status option in the three-dot dropdown
-const statusIcon: Record<
-  CStatus,
-  { icon: React.ElementType; cls: string }
-> = {
-  Open: { icon: CircleAlert, cls: "hover:text-amber-400" },
-  "In Progress": { icon: Loader, cls: "hover:text-[#A29CFF]" },
-  Resolved: { icon: CircleCheck, cls: "hover:text-emerald-400" },
-  Overdue: { icon: Clock3, cls: "hover:text-red-400" },
+// Icon of each status option in the three-dot dropdown
+const statusIcon: Record<CStatus, { icon: React.ElementType }> = {
+  Open: { icon: CircleAlert },
+  "In Progress": { icon: Loader },
+  Resolved: { icon: CircleCheck },
+  Overdue: { icon: Clock3 },
 };
 
 // Avatar colours (cycled by row index) and initials helper
@@ -210,9 +207,9 @@ const td = "border-t border-[#272D39] px-2 py-2.5";
 const field =
   "w-full appearance-none rounded-lg border border-[#272D39] bg-[#10131A] px-3 py-2 text-xs text-slate-200 outline-none placeholder:text-slate-500 focus:border-[#A29CFF]/60";
 
-// Shared style of every plain item inside the 3-dot action menu
+// Shared style of every plain item inside the 3-dot action menu (only the background changes on hover)
 const menuBtn =
-  "flex w-full cursor-pointer items-center gap-2 rounded-md px-2.5 py-2 text-left text-slate-300 transition-colors hover:bg-white/5 hover:text-white";
+  "flex w-full cursor-pointer items-center gap-2 rounded-md px-2.5 py-2 text-left text-slate-300 transition-colors hover:bg-white/5";
 
 // Reusable select with a chevron icon
 function Select({
@@ -964,7 +961,7 @@ export default function ComplaintsPage() {
                   <th className={th}>Date</th>
                   <th className={th}>Assigned To</th>
                   <th className={th}>Status</th>
-                  <th className={`${th} text-center`}>Actions</th>
+                  <th className={`${th} text-center`}>Action</th>
                 </tr>
               </thead>
               <tbody>
@@ -1115,29 +1112,23 @@ export default function ComplaintsPage() {
             <Pencil className="h-3.5 w-3.5" /> Edit
           </button>
 
-          {/* Divider */}
-          <div className="my-1 border-t border-[#272D39]" />
-
           {/* Status options: every status except the current one */}
           {statuses
             .filter((s) => s !== menuItem.status)
             .map((s) => {
-              const { icon: StatusIcon, cls } = statusIcon[s];
+              const { icon: StatusIcon } = statusIcon[s];
               return (
                 <button
                   key={s}
                   type="button"
                   role="menuitem"
                   onClick={() => changeStatus(menuItem, s)}
-                  className={`flex w-full cursor-pointer items-center gap-2 rounded-md px-2.5 py-2 text-left text-slate-300 transition-colors hover:bg-white/5 ${cls}`}
+                  className={menuBtn}
                 >
                   <StatusIcon className="h-3.5 w-3.5" /> Mark as {s}
                 </button>
               );
             })}
-
-          {/* Divider */}
-          <div className="my-1 border-t border-[#272D39]" />
 
           {/* Delete: opens the confirm popup */}
           <button

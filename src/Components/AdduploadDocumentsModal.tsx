@@ -11,58 +11,83 @@ import type {
 import { createPortal } from 'react-dom'
 import { AnimatePresence, motion } from 'framer-motion'
 import {
-  X, ChevronDown, Upload, UploadCloud, FileText, Trash2, CalendarDays, Folder, Eye,
-  Bell, ClipboardList, Paperclip, Tag, Lock, type LucideIcon,
+  X, ChevronDown, Upload, UploadCloud, FileText, Trash2, CalendarDays, Folder,
+  Link2, Building2, type LucideIcon,
 } from 'lucide-react'
-import {
-  documentSchema,
-  validateDocumentFile,
-  todayISO,
-  CATEGORIES,
-  VISIBILITY,
-  ACCEPT,
-  MAX_MB,
-  MAX_DESC,
-  MAX_TITLE,
-} from '@/lib/validations/document.schema'
 
 /* ---------- Config ---------- */
 
+// Data sent to the parent page when the form is saved
 export type DocumentPayload = {
   id: number
-  title: string
+  title: string // document name
   category: string
-  date: string
-  visibility: string
   description: string
-  notify: boolean
+  linkType: string // what the document is linked to (Society, Unit / Flat ...)
+  linkedRecord: string // selected record ("" = not linked)
+  documentDate: string // ISO date ("" = not set)
+  expiryDate: string // ISO date ("" = not set)
   file: File
 }
 
+const CATEGORIES = [
+  'Society Registration / RWA',
+  'Society Rules',
+  'Tenant Agreements',
+  'Ownership Documents',
+  'Resident Documents',
+  'Other',
+]
+
+const LINK_TYPES = ['Society', 'Tower / Block', 'Unit / Flat', 'Owner', 'Tenant', 'Resident']
+
+// Records shown in "Linked Record" for each link type (load from the API later)
+const RECORDS: Record<string, string[]> = {
+  Society: ['Green Valley Residency'],
+  'Tower / Block': ['Tower A', 'Tower B', 'Tower C', 'Tower D'],
+  'Unit / Flat': ['Unit A-101', 'Unit A-102', 'Unit B-201'],
+  Owner: ['Amit Sharma · A-101', 'Jane Cooper · A-102'],
+  Tenant: ['Arjun Nair · E-001', 'Wade Warren · B-201'],
+  Resident: ['Priya Mehta · A-101', 'Bessie Cooper · B-202'],
+}
+
+const ACCEPT = '.pdf,.doc,.docx,.xls,.xlsx,.jpg,.jpeg,.png'
+const MAX_MB = 10
+const MAX_NAME = 100
+const MAX_DESC = 300
+
+// Hide the scrollbar (content still scrolls, the bar is just not visible)
 const noScrollbar =
   '[scrollbar-width:none] [-ms-overflow-style:none] [&::-webkit-scrollbar]:hidden'
 
+// Today as YYYY-MM-DD (document date cannot be in the future)
+const todayISO = () => new Date().toISOString().slice(0, 10)
+
+// File size in bytes -> "2.4 MB" or "120 KB"
 const fmtSize = (bytes: number) =>
   bytes >= 1024 * 1024
     ? `${(bytes / (1024 * 1024)).toFixed(1)} MB`
     : `${Math.max(1, Math.round(bytes / 1024))} KB`
 
-// Icon colour based on the file type
-const fileColor = (name: string) => {
-  if (/\.pdf$/i.test(name)) return 'text-red-400 bg-red-500/15'
-  if (/\.docx?$/i.test(name)) return 'text-blue-400 bg-blue-500/15'
-  if (/\.xlsx?$/i.test(name)) return 'text-emerald-400 bg-emerald-500/15'
-  return 'text-amber-400 bg-amber-500/15'
+// Returns an error message if the file type or size is not allowed
+function validateFile(f: File): string {
+  if (!/\.(pdf|docx?|xlsx?|jpe?g|png)$/i.test(f.name)) {
+    return 'Only PDF, DOC, DOCX, XLS, XLSX, JPG or PNG files are allowed'
+  }
+  if (f.size > MAX_MB * 1024 * 1024) return `File size must be ${MAX_MB}MB or less`
+  return ''
 }
 
 /* ---------- Styles ---------- */
 /* bg: #10131A | input bg: #0B0E14 | border: #272D39 | accent: #6C63FF / #A29CFF */
 
+// Same input style as AddCommitteeModal (red border when a field has an error)
 const inputCls = (icon = false, error = false) =>
   `w-full rounded-md border bg-[#0B0E14] py-2 text-[11px] text-white outline-none transition-colors placeholder:text-slate-500 focus:border-[#6C63FF] ${
     error ? 'border-red-500/60' : 'border-[#272D39]'
   } ${icon ? 'pl-8 pr-2.5' : 'px-2.5'}`
 
+// Label + input + error message
 function Field({
   label, hint, error, htmlFor, className = '', children,
 }: {
@@ -84,6 +109,7 @@ function Field({
   )
 }
 
+// Text input with an icon on the left
 function IconInput({
   icon: Icon, error, ...props
 }: { icon: LucideIcon; error?: boolean } & InputHTMLAttributes<HTMLInputElement>) {
@@ -95,12 +121,13 @@ function IconInput({
   )
 }
 
+// Dropdown with an icon on the left and a chevron on the right
 function IconSelect({
   icon: Icon, placeholder, options, error, ...props
 }: {
   icon: LucideIcon
   placeholder?: string
-  options: readonly string[]
+  options: string[]
   error?: boolean
 } & SelectHTMLAttributes<HTMLSelectElement>) {
   const empty = !props.value
@@ -124,6 +151,24 @@ function IconSelect({
   )
 }
 
+// Date input with a calendar icon on the left
+function DateInput({
+  error, ...props
+}: { error?: boolean } & InputHTMLAttributes<HTMLInputElement>) {
+  return (
+    <div className="relative">
+      <CalendarDays className="pointer-events-none absolute left-2.5 top-1/2 h-3 w-3 -translate-y-1/2 text-slate-500" />
+      <input
+        type="date"
+        {...props}
+        aria-invalid={error || undefined}
+        className={`${inputCls(true, error)} scheme-dark ${props.value ? '' : 'text-slate-500'}`}
+      />
+    </div>
+  )
+}
+
+// Section heading with a round icon (first section has no top border)
 function SectionHead({
   icon: Icon, title, sub, first = false,
 }: { icon: LucideIcon; title: string; sub: string; first?: boolean }) {
@@ -136,7 +181,7 @@ function SectionHead({
       <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-lg bg-[#6C63FF]/20 text-[#A29CFF]">
         <Icon className="h-3.5 w-3.5" />
       </span>
-      <div className="min-w-0 flex-1">
+      <div className="min-w-0">
         <h3 className="text-xs font-bold">{title}</h3>
         <p className="text-[9px] text-slate-400">{sub}</p>
       </div>
@@ -144,32 +189,9 @@ function SectionHead({
   )
 }
 
-function Toggle({
-  checked, onChange, label,
-}: { checked: boolean; onChange: (v: boolean) => void; label?: string }) {
-  return (
-    <button
-      type="button"
-      role="switch"
-      aria-checked={checked}
-      aria-label={label}
-      onClick={() => onChange(!checked)}
-      className={`relative h-5 w-9 shrink-0 cursor-pointer rounded-full border transition-colors ${
-        checked ? 'border-[#6C63FF] bg-[#6C63FF]' : 'border-[#272D39] bg-[#0B0E14]'
-      }`}
-    >
-      <span
-        className={`absolute top-0.5 h-3.5 w-3.5 rounded-full bg-white transition-all ${
-          checked ? 'left-4.5' : 'left-0.5'
-        }`}
-      />
-    </button>
-  )
-}
-
 /* ---------- Drawer ---------- */
 
-export default function UploadDocumentModal({
+export default function AdduploadDocumentsModal({
   open, onClose, onSave,
 }: {
   open: boolean
@@ -191,27 +213,26 @@ function Body({
 }) {
   const [title, setTitle] = useState('')
   const [category, setCategory] = useState('')
-  const [date, setDate] = useState(todayISO())
-  const [visibility, setVisibility] = useState('All Residents')
   const [description, setDescription] = useState('')
-  const [notify, setNotify] = useState(false)
+  const [linkType, setLinkType] = useState('Society')
+  const [linkedRecord, setLinkedRecord] = useState('')
   const [file, setFile] = useState<File | null>(null)
+  const [documentDate, setDocumentDate] = useState('')
+  const [expiryDate, setExpiryDate] = useState('')
   const [dragOver, setDragOver] = useState(false)
   const [errors, setErrors] = useState<Record<string, string>>({})
 
   // Used to focus the first invalid field after a failed submit
   const bodyRef = useRef<HTMLDivElement>(null)
 
-  // FIX: stops a double click from saving the document twice
+  // Stops a double click from saving the document twice
   const submitted = useRef(false)
 
-  // FIX: unique ids so every label is linked to its input
+  // Unique ids so every label is linked to its input
   const uid = useId()
   const id = (name: string) => `${uid}-${name}`
 
-  const today = todayISO()
-
-  // Lock background page scroll while the drawer is open + close on Esc
+  // Lock the page scroll behind the drawer as soon as it opens + close on Esc
   useEffect(() => {
     const html = document.documentElement
     const body = document.body
@@ -236,45 +257,36 @@ function Body({
   function pickFile(list: FileList | null) {
     const f = list?.[0]
     if (!f) return
-    const msg = validateDocumentFile(f)
+    const msg = validateFile(f)
     if (msg) {
       setErrors((p) => ({ ...p, file: msg }))
       return
     }
     setFile(f)
     clearErr('file')
-    // If the title is empty, fill it with the file name
+    // If the name is empty, fill it with the file name
     if (!title.trim()) {
-      setTitle(f.name.replace(/\.[^.]+$/, '').slice(0, MAX_TITLE))
+      setTitle(f.name.replace(/\.[^.]+$/, '').slice(0, MAX_NAME))
       clearErr('title')
     }
   }
 
-  // FIX: only turn the highlight off when the cursor really leaves the box
-  // (moving over the icon or text inside it no longer makes it flicker)
+  // Only turn the highlight off when the cursor really leaves the box
   function onDragLeave(e: DragEvent<HTMLLabelElement>) {
-    if (!e.currentTarget.contains(e.relatedTarget as Node | null)) {
-      setDragOver(false)
-    }
+    if (!e.currentTarget.contains(e.relatedTarget as Node | null)) setDragOver(false)
   }
 
-  // Validate with the zod schema
+  // Validate all fields
   function validate() {
     const err: Record<string, string> = {}
-
+    if (!title.trim()) err.title = 'Document name is required'
+    else if (title.trim().length < 3) err.title = 'Document name must be at least 3 characters'
+    if (!category) err.category = 'Please select a category'
     if (!file) err.file = 'Please select a document to upload'
-
-    const result = documentSchema.safeParse({
-      title, category, date, visibility, description,
-    })
-    if (!result.success) {
-      // Keep only the first message for every field
-      for (const issue of result.error.issues) {
-        const key = String(issue.path[0] ?? '')
-        if (key && !err[key]) err[key] = issue.message
-      }
+    if (documentDate && documentDate > todayISO()) err.documentDate = 'Date cannot be in the future'
+    if (documentDate && expiryDate && expiryDate < documentDate) {
+      err.expiryDate = 'Expiry date must be after the document date'
     }
-
     setErrors(err)
     return Object.keys(err).length === 0
   }
@@ -304,10 +316,11 @@ function Body({
       id: Date.now(),
       title: title.trim(),
       category,
-      date,
-      visibility,
       description: description.trim(),
-      notify,
+      linkType,
+      linkedRecord,
+      documentDate,
+      expiryDate,
       file,
     })
     onClose()
@@ -320,6 +333,7 @@ function Body({
       exit={{ opacity: 0 }}
       transition={{ duration: 0.25 }}
       onClick={onClose}
+      // No gap on the right side, only top and bottom gap
       className="fixed inset-0 z-100 flex justify-end bg-black/70 py-3 pl-3 backdrop-blur-sm sm:py-5 sm:pl-0"
     >
       <motion.form
@@ -340,27 +354,109 @@ function Body({
             </span>
             <div className="min-w-0">
               <h2 className="text-sm font-bold text-white">Upload Document</h2>
-              <p className="text-[10px] text-slate-400">Add a document to the society&apos;s central storage</p>
+              <p className="text-[10px] text-slate-400">
+                Add a document to the society repository and optionally link it to an existing society record
+              </p>
             </div>
           </div>
           <button
             type="button"
             onClick={onClose}
             aria-label="Close"
-            className="cursor-pointer rounded-lg p-1.5 text-slate-300 hover:bg-white/5 hover:text-white"
+            className="shrink-0 cursor-pointer rounded-lg p-1.5 text-slate-300 hover:bg-white/5 hover:text-white"
           >
             <X className="h-4 w-4" />
           </button>
         </div>
 
-        {/* Body */}
+        {/* Body: scrolls without a visible scrollbar */}
         <div
           ref={bodyRef}
           className={`mt-2 min-h-0 flex-1 overflow-y-auto overscroll-contain px-3.5 text-white sm:px-4 ${noScrollbar}`}
         >
           <div className="rounded-xl border border-[#272D39] p-3.5">
-            {/* Section 1: File */}
-            <SectionHead first icon={Paperclip} title="Select File" sub="Choose the document you want to upload" />
+            {/* Section 1: Document Information */}
+            <SectionHead
+              first
+              icon={FileText}
+              title="Document Information"
+              sub="Name, category and a short description"
+            />
+
+            <div className="grid grid-cols-1 gap-3">
+              <Field label="Document Name" htmlFor={id('title')} error={errors.title}>
+                <IconInput
+                  id={id('title')}
+                  icon={FileText}
+                  value={title}
+                  maxLength={MAX_NAME}
+                  onChange={(e) => { setTitle(e.target.value); clearErr('title') }}
+                  error={!!errors.title}
+                  placeholder="Enter document Name"
+                />
+              </Field>
+
+              <Field label="Document Category" htmlFor={id('category')} error={errors.category}>
+                <IconSelect
+                  id={id('category')}
+                  icon={Folder}
+                  value={category}
+                  onChange={(e) => { setCategory(e.target.value); clearErr('category') }}
+                  error={!!errors.category}
+                  placeholder="Select Category"
+                  options={CATEGORIES}
+                />
+              </Field>
+
+              <Field label="Description" hint="optional" htmlFor={id('desc')}>
+                <textarea
+                  id={id('desc')}
+                  rows={4}
+                  maxLength={MAX_DESC}
+                  value={description}
+                  onChange={(e) => setDescription(e.target.value)}
+                  placeholder="Add a short description about the document"
+                  className={`${inputCls()} resize-none`}
+                />
+              </Field>
+            </div>
+
+            {/* Section 2: Link to a Record */}
+            <SectionHead
+              icon={Link2}
+              title="Link to a Record"
+              sub="Optionally link this document to a society record"
+            />
+
+            <div className="grid grid-cols-1 gap-3">
+              <Field label="Link Document To" htmlFor={id('linkType')}>
+                <IconSelect
+                  id={id('linkType')}
+                  icon={Building2}
+                  value={linkType}
+                  onChange={(e) => { setLinkType(e.target.value); setLinkedRecord('') }}
+                  options={LINK_TYPES}
+                />
+              </Field>
+
+              <Field label="Linked Record" htmlFor={id('record')}>
+                <IconSelect
+                  id={id('record')}
+                  icon={Link2}
+                  value={linkedRecord}
+                  onChange={(e) => setLinkedRecord(e.target.value)}
+                  placeholder="Select Existing Record"
+                  options={RECORDS[linkType] ?? []}
+                />
+              </Field>
+            </div>
+
+            {/* Section 3: Update File */}
+            <SectionHead
+              icon={UploadCloud}
+              title="Update File"
+              sub="Choose the document you want to upload"
+            />
 
             <Field label="Document File" error={errors.file}>
               {!file ? (
@@ -374,14 +470,13 @@ function Body({
                     setDragOver(false)
                     pickFile(e.dataTransfer.files)
                   }}
-                  className={`flex cursor-pointer flex-col items-center justify-center gap-1 rounded-md border border-dashed bg-[#0B0E14] px-3 py-6 text-center outline-none transition-colors hover:border-[#6C63FF] ${
-                    dragOver ? 'border-[#6C63FF]' : errors.file ? 'border-red-500/60' : 'border-[#3A4152]'
+                  className={`flex cursor-pointer flex-col items-center justify-center gap-1 rounded-md border bg-[#0B0E14] px-2.5 py-6 text-center outline-none transition-colors hover:border-[#6C63FF] ${
+                    dragOver ? 'border-[#6C63FF]' : errors.file ? 'border-red-500/60' : 'border-[#272D39]'
                   }`}
                 >
-                  <UploadCloud className="h-5 w-5 text-[#A29CFF]" />
-                  <span className="text-[10px] font-medium text-white">
-                    Drag and drop a file here or <span className="text-[#4DA3FF]">browse</span>
-                  </span>
+                  <UploadCloud className="h-4 w-4 text-[#A29CFF]" />
+                  <span className="text-[11px] text-white">Drag and drop your file here</span>
+                  <span className="text-[10px] text-slate-400">or browse files from your device</span>
                   <span className="text-[9px] text-slate-500">
                     PDF, DOC, DOCX, XLS, XLSX, JPG, PNG (Max {MAX_MB}MB)
                   </span>
@@ -397,12 +492,12 @@ function Body({
                 </label>
               ) : (
                 <div className="flex items-center gap-2.5 rounded-md border border-[#272D39] bg-[#0B0E14] p-2.5">
-                  <span className={`flex h-8 w-8 shrink-0 items-center justify-center rounded-lg ${fileColor(file.name)}`}>
-                    <FileText className="h-4 w-4" />
+                  <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-lg bg-[#6C63FF]/20 text-[#A29CFF]">
+                    <FileText className="h-3.5 w-3.5" />
                   </span>
                   <div className="min-w-0 flex-1">
-                    <p className="truncate text-[11px] font-medium text-white">{file.name}</p>
-                    <p className="text-[9px] text-slate-500">{fmtSize(file.size)}</p>
+                    <p className="truncate text-[11px] text-white">{file.name}</p>
+                    <p className="text-[9px] text-slate-400">{fmtSize(file.size)}</p>
                   </div>
                   <button
                     type="button"
@@ -410,123 +505,60 @@ function Body({
                     aria-label="Remove file"
                     className="cursor-pointer text-slate-400 hover:text-red-400"
                   >
-                    <Trash2 className="h-3.5 w-3.5" />
+                    <Trash2 className="h-3 w-3" />
                   </button>
                 </div>
               )}
             </Field>
 
-            {/* Section 2: Document Details */}
-            <SectionHead icon={ClipboardList} title="Document Details" sub="Title, category and date" />
+            {/* Section 4: Document Dates */}
+            <SectionHead
+              icon={CalendarDays}
+              title="Document Dates"
+              sub="Document date and expiry date"
+            />
 
             <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-              <Field label="Document Title" htmlFor={id('title')} error={errors.title} className="sm:col-span-2">
-                <IconInput
-                  id={id('title')}
-                  icon={FileText}
-                  value={title}
-                  maxLength={MAX_TITLE}
-                  onChange={(e) => { setTitle(e.target.value); clearErr('title') }}
-                  error={!!errors.title}
-                  placeholder="e.g. Society Registration Certificate"
+              <Field label="Document Date" hint="optional" htmlFor={id('docDate')} error={errors.documentDate}>
+                <DateInput
+                  id={id('docDate')}
+                  value={documentDate}
+                  max={todayISO()}
+                  onChange={(e) => {
+                    setDocumentDate(e.target.value)
+                    clearErr('documentDate')
+                    clearErr('expiryDate')
+                  }}
+                  error={!!errors.documentDate}
                 />
               </Field>
 
-              <Field label="Category" htmlFor={id('category')} error={errors.category}>
-                <IconSelect
-                  id={id('category')}
-                  icon={Folder}
-                  value={category}
-                  onChange={(e) => { setCategory(e.target.value); clearErr('category') }}
-                  error={!!errors.category}
-                  placeholder="Select category"
-                  options={CATEGORIES}
+              <Field label="Expiry Date" hint="option" htmlFor={id('expDate')} error={errors.expiryDate}>
+                <DateInput
+                  id={id('expDate')}
+                  value={expiryDate}
+                  min={documentDate || undefined}
+                  onChange={(e) => { setExpiryDate(e.target.value); clearErr('expiryDate') }}
+                  error={!!errors.expiryDate}
                 />
               </Field>
-
-              <Field label="Document Date" htmlFor={id('date')} error={errors.date}>
-                <div className="relative">
-                  <CalendarDays className="pointer-events-none absolute left-2.5 top-1/2 h-3 w-3 -translate-y-1/2 text-slate-500" />
-                  <input
-                    id={id('date')}
-                    type="date"
-                    value={date}
-                    max={today}
-                    onChange={(e) => { setDate(e.target.value); clearErr('date') }}
-                    aria-invalid={!!errors.date || undefined}
-                    className={`${inputCls(true, !!errors.date)} scheme-dark ${date ? '' : 'text-slate-500'}`}
-                  />
-                </div>
-              </Field>
-            </div>
-
-            <div className="mt-3">
-              <Field label="Description" hint="Optional" htmlFor={id('desc')} error={errors.description}>
-                <div className="relative">
-                  <Tag className="pointer-events-none absolute left-2.5 top-2.5 h-3 w-3 text-slate-500" />
-                  <textarea
-                    id={id('desc')}
-                    rows={3}
-                    maxLength={MAX_DESC}
-                    value={description}
-                    onChange={(e) => { setDescription(e.target.value); clearErr('description') }}
-                    aria-invalid={!!errors.description || undefined}
-                    placeholder="Add a short note about this document..."
-                    className={`${inputCls(true, !!errors.description)} resize-none ${noScrollbar}`}
-                  />
-                </div>
-                <p className="mt-1 text-right text-[9px] text-slate-500">
-                  {description.length}/{MAX_DESC}
-                </p>
-              </Field>
-            </div>
-
-            {/* Section 3: Access */}
-            <SectionHead icon={Lock} title="Access & Notification" sub="Who can view this document" />
-
-            <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-              <Field label="Visibility" htmlFor={id('visibility')} error={errors.visibility}>
-                <IconSelect
-                  id={id('visibility')}
-                  icon={Eye}
-                  value={visibility}
-                  onChange={(e) => { setVisibility(e.target.value); clearErr('visibility') }}
-                  error={!!errors.visibility}
-                  options={VISIBILITY}
-                />
-              </Field>
-            </div>
-
-            <div className="mt-3 flex items-start justify-between gap-3 rounded-md border border-[#272D39] bg-[#0B0E14] p-2.5">
-              <div className="flex min-w-0 items-start gap-2.5">
-                <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-lg bg-[#6C63FF]/20 text-[#A29CFF]">
-                  <Bell className="h-3.5 w-3.5" />
-                </span>
-                <div className="min-w-0">
-                  <p className="text-[11px] font-semibold text-white">Notify residents</p>
-                  <p className="mt-0.5 text-[9px] text-slate-400">
-                    Send a notification when this document is uploaded
-                  </p>
-                </div>
-              </div>
-              <Toggle checked={notify} onChange={setNotify} label="Notify residents" />
             </div>
           </div>
           <div className="h-3" />
         </div>
 
         {/* Footer */}
-        <div className="grid shrink-0 grid-cols-2 items-center gap-2 border-t border-[#272D39] p-3.5 sm:flex sm:flex-wrap sm:justify-end sm:p-4">
+        <div className="flex shrink-0 flex-wrap items-center justify-end gap-2 border-t border-[#272D39] p-3.5 sm:p-4">
           <button
             type="button"
             onClick={onClose}
-            className="cursor-pointer rounded-md border border-[#272D39] px-3.5 py-2 text-[11px] font-semibold text-white hover:bg-white/5 sm:py-1.5"
+            className="cursor-pointer rounded-md border border-[#272D39] px-3.5 py-1.5 text-[11px] font-semibold text-white hover:bg-white/5 max-sm:flex-1"
           >
             Cancel
           </button>
           <button
             type="submit"
-            className="flex cursor-pointer items-center justify-center gap-1.5 rounded-md bg-linear-to-r from-[#6C63FF] to-[#4DA3FF] px-4 py-2 text-[11px] font-semibold text-white hover:opacity-90 sm:py-1.5"
+            className="flex cursor-pointer items-center justify-center gap-1.5 rounded-md bg-linear-to-r from-[#6C63FF] to-[#4DA3FF] px-4 py-1.5 text-[11px] font-semibold text-white hover:opacity-90 max-sm:flex-1"
           >
             <Upload className="h-3 w-3" /> Upload Document
           </button>

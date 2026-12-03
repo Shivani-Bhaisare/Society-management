@@ -273,7 +273,7 @@ function AllBillsModal({
           </thead>
           <tbody>
             {items.map((x) => (
-              <tr key={x.b}>
+              <tr key={x.b} className="hover:bg-white/2">
                 <td className={`${td} text-slate-400`}>{x.f}</td>
                 <td className={`${td} font-medium`}>{x.n}</td>
                 <td className={`${td} text-slate-400`}>{x.b}</td>
@@ -554,7 +554,7 @@ export default function MaintenanceBillingPage() {
               </thead>
               <tbody>
                 {bills.map((x) => (
-                  <tr key={x.b}>
+                  <tr key={x.b} className="hover:bg-white/2">
                     <td className={`${td} text-slate-400`}>{x.f}</td>
                     <td className={`${td} font-medium`}>{x.n}</td>
                     <td className={`${td} text-slate-400`}>{x.b}</td>

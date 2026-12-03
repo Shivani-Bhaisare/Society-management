@@ -133,9 +133,9 @@ const td = "border-t border-[#272D39] px-2 py-2.5";
 const field =
   "w-full rounded-lg border border-[#272D39] bg-[#10131A] px-3 py-2 text-xs text-slate-200 outline-none placeholder:text-slate-500 focus:border-[#A29CFF]/60";
 
-// Shared style of every plain item inside the 3-dot action menu
+// Shared style of every plain item inside the 3-dot action menu (with hover colour)
 const menuBtn =
-  "flex w-full cursor-pointer items-center gap-2 rounded-md px-2.5 py-2 text-left text-slate-300 transition-colors hover:bg-white/5";
+  "flex w-full cursor-pointer items-center gap-2 rounded-md px-2.5 py-2 text-left text-slate-300 transition-colors hover:bg-white/5 hover:text-white";
 
 /* ---------- Small helpers ---------- */
 
@@ -764,7 +764,7 @@ export default function VendorBillsPage() {
                   <th className={th}>Category</th>
                   <th className={th}>Amount</th>
                   <th className={th}>Status</th>
-                  <th className={`${th} text-center`}>Actions</th>
+                  <th className={`${th} text-center`}>Action</th>
                 </tr>
               </thead>
               <tbody>
@@ -885,9 +885,6 @@ export default function VendorBillsPage() {
           {/* Status options: only shown when a next step is available */}
           {menuBill.status !== "Paid" && (
             <>
-              {/* Divider */}
-              <div className="my-1 border-t border-[#272D39]" />
-
               {/* Approve: only for bills that are not approved / paid yet */}
               {(menuBill.status === "Pending" ||
                 menuBill.status === "Under Review" ||
@@ -896,7 +893,7 @@ export default function VendorBillsPage() {
                   type="button"
                   role="menuitem"
                   onClick={() => changeStatus(menuBill, "Approved")}
-                  className={`${menuBtn} hover:text-emerald-400`}
+                  className={menuBtn}
                 >
                   <CheckCircle2 className="h-3.5 w-3.5" /> Approve
                 </button>
@@ -908,7 +905,7 @@ export default function VendorBillsPage() {
                   type="button"
                   role="menuitem"
                   onClick={() => changeStatus(menuBill, "Paid")}
-                  className={`${menuBtn} hover:text-[#8B5CF6]`}
+                  className={menuBtn}
                 >
                   <BadgeCheck className="h-3.5 w-3.5" /> Mark as Paid
                 </button>
@@ -916,10 +913,7 @@ export default function VendorBillsPage() {
             </>
           )}
 
-          {/* Divider */}
-          <div className="my-1 border-t border-[#272D39]" />
-
-          {/* Delete: opens the confirm popup */}
+          {/* Delete: opens the confirm popup (unchanged) */}
           <button
             type="button"
             role="menuitem"

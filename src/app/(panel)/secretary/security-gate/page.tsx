@@ -136,12 +136,12 @@ const statusTone: Record<string, Tone> = {
 // All statuses (used in the three-dot dropdown)
 const statusList = ['Approved', 'Pending', 'Inside', 'Exited'] as const
 
-// Icon + hover colour of each status option in the three-dot dropdown
-const statusIcon: Record<(typeof statusList)[number], { icon: LucideIcon; cls: string }> = {
-  Approved: { icon: CheckCircle2, cls: 'hover:text-emerald-400' },
-  Pending: { icon: Clock, cls: 'hover:text-amber-400' },
-  Inside: { icon: LogIn, cls: 'hover:text-[#4DA3FF]' },
-  Exited: { icon: LogOut, cls: 'hover:text-slate-200' },
+// Icon of each status option in the three-dot dropdown
+const statusIcon: Record<(typeof statusList)[number], { icon: LucideIcon }> = {
+  Approved: { icon: CheckCircle2 },
+  Pending: { icon: Clock },
+  Inside: { icon: LogIn },
+  Exited: { icon: LogOut },
 }
 
 // Date filter options
@@ -836,12 +836,12 @@ export default function GateManagementPage() {
                     <th className={th}>Purpose</th>
                     <th className={th}>Time</th>
                     <th className={th}>Status</th>
-                    <th className={th} />
+                    <th className={th}>Action</th>
                   </tr>
                 </thead>
                 <tbody>
                   {activityList.map((a) => (
-                    <tr key={a.id}>
+                    <tr key={a.id} className="hover:bg-white/[0.02]">
                       <td className={td}>
                         <Avatar src={a.img} name={a.n} />
                       </td>
@@ -939,7 +939,7 @@ export default function GateManagementPage() {
               </thead>
               <tbody>
                 {logList.map((l) => (
-                  <tr key={l.id}>
+                  <tr key={l.id} className="hover:bg-white/[0.02]">
                     <td className={`${td} text-slate-400`}>{l.time}</td>
                     <td className={`${td} font-medium`}>{l.n}</td>
                     <td className={`${td} text-slate-400`}>{l.f}</td>
@@ -1022,29 +1022,29 @@ export default function GateManagementPage() {
             <Eye className="h-3.5 w-3.5" /> View Details
           </button>
 
-          {/* Divider */}
-          <div className="my-1 border-t border-[#272D39]" />
+          {/* Spacer (no line) */}
+          <div className="my-1" />
 
           {/* Status options: every status except the current one */}
           {statusList
             .filter((s) => s !== menuRow.s)
             .map((s) => {
-              const { icon: StatusIcon, cls } = statusIcon[s]
+              const { icon: StatusIcon } = statusIcon[s]
               return (
                 <button
                   key={s}
                   type="button"
                   role="menuitem"
                   onClick={() => changeStatus(menuRow, s)}
-                  className={`flex w-full cursor-pointer items-center gap-2 rounded-md px-2.5 py-2 text-left text-slate-300 transition-colors hover:bg-white/5 ${cls}`}
+                  className="flex w-full cursor-pointer items-center gap-2 rounded-md px-2.5 py-2 text-left text-slate-300 transition-colors hover:bg-white/5"
                 >
                   <StatusIcon className="h-3.5 w-3.5" /> Mark as {s}
                 </button>
               )
             })}
 
-          {/* Divider */}
-          <div className="my-1 border-t border-[#272D39]" />
+          {/* Spacer (no line) */}
+          <div className="my-1" />
 
           {/* Delete: opens the confirm popup */}
           <button

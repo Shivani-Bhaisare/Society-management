@@ -545,17 +545,15 @@ export default function ResolutionsPage() {
             <table className="w-full min-w-[620px] text-left text-[11px]">
               <thead className="text-slate-400">
                 <tr>
-                  <th className={`${th} w-10`}>#</th>
                   <th className={th}>Title</th>
                   <th className={th}>Meeting</th>
                   <th className={th}>Voting Status</th>
-                  <th className={`${th} text-center`}>Actions</th>
+                  <th className={`${th} text-center`}>Action</th>
                 </tr>
               </thead>
               <tbody>
-                {list.map((r, i) => (
+                {list.map((r) => (
                   <tr key={r.id} className="hover:bg-white/[0.02]">
-                    <td className={`${td} text-slate-400`}>{i + 1}</td>
                     <td className={`${td} font-medium`}>{r.title}</td>
                     <td className={`${td} text-slate-400`}>{r.meeting}</td>
                     <td className={td}>
@@ -582,7 +580,7 @@ export default function ResolutionsPage() {
                 {/* Empty state */}
                 {list.length === 0 && (
                   <tr>
-                    <td colSpan={5} className={`${td} py-8 text-center text-slate-500`}>
+                    <td colSpan={4} className={`${td} py-8 text-center text-slate-500`}>
                       No resolutions found
                     </td>
                   </tr>

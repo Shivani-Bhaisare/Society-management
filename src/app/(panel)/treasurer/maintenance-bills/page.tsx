@@ -69,11 +69,11 @@ const statusStyle: Record<Status, string> = {
   Overdue: 'bg-red-500/15 text-red-400',
 }
 
-// Icon + hover colour of each status option in the three-dot dropdown
-const statusIcon: Record<Status, { icon: LucideIcon; cls: string }> = {
-  Paid: { icon: BadgeCheck, cls: 'hover:text-emerald-400' },
-  Pending: { icon: Clock, cls: 'hover:text-amber-400' },
-  Overdue: { icon: AlertCircle, cls: 'hover:text-red-400' },
+// Icon of each status option in the three-dot dropdown
+const statusIcon: Record<Status, { icon: LucideIcon }> = {
+  Paid: { icon: BadgeCheck },
+  Pending: { icon: Clock },
+  Overdue: { icon: AlertCircle },
 }
 
 /* ---------- Shared styles (same as Charge Heads / Residents) ---------- */
@@ -732,7 +732,7 @@ export default function MaintenanceBillsPage() {
                   <th className={th}>Amount</th>
                   <th className={th}>Due Date</th>
                   <th className={th}>Status</th>
-                  <th className={`${th} text-center`}>Actions</th>
+                  <th className={`${th} text-center`}>Action</th>
                 </tr>
               </thead>
               <tbody>
@@ -862,29 +862,23 @@ export default function MaintenanceBillsPage() {
             </button>
           )}
 
-          {/* Divider */}
-          <div className="my-1 border-t border-[#272D39]" />
-
           {/* Status options: every status except the current one */}
           {billStatuses
             .filter((s) => s !== menuBill.status)
             .map((s) => {
-              const { icon: StatusIcon, cls } = statusIcon[s]
+              const { icon: StatusIcon } = statusIcon[s]
               return (
                 <button
                   key={s}
                   type="button"
                   role="menuitem"
                   onClick={() => changeStatus(menuBill, s)}
-                  className={`${menuBtn} ${cls}`}
+                  className={menuBtn}
                 >
                   <StatusIcon className="h-3.5 w-3.5" /> Mark as {s}
                 </button>
               )
             })}
-
-          {/* Divider */}
-          <div className="my-1 border-t border-[#272D39]" />
 
           {/* Delete: opens the confirm popup */}
           <button

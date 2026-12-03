@@ -26,6 +26,16 @@ import {
   LogOut,
 } from "lucide-react";
 import { Card, Badge } from "@/Components/ui";
+// Add member form (drawer)
+import AddCommitteeMemberModal, {
+  type CommitteeMemberPayload,
+} from "@/Components/AddCommitteeMemberModal";
+// View profile popup
+import ViewCommitteeProfileModal from "@/Components/ViewCommitteeProfileModal";
+// ADDED: edit member drawer
+import EditCommitteeMemberModal, {
+  type EditMemberPayload,
+} from "@/Components/EditCommitteeMemberModal";
 
 /* ---------- Animation (same as residents / dashboard) ---------- */
 
@@ -108,8 +118,8 @@ const committeeMembers = [
   { name: "Nisha Bansal", role: "Maintenance" },
 ];
 
-// Table members (each row has a different name, so each gets a different photo)
-const members: Member[] = [
+// Table members (the list lives in state inside the page)
+const initialMembers: Member[] = [
   {
     id: 1,
     name: "Rajesh Sharma",
@@ -246,6 +256,16 @@ const initials = (n: string) =>
     .slice(0, 2)
     .toUpperCase();
 
+// "2026-04-15" -> "15 Apr 2026"
+const formatDate = (d: string) =>
+  d
+    ? new Date(d).toLocaleDateString("en-GB", {
+        day: "2-digit",
+        month: "short",
+        year: "numeric",
+      })
+    : "-";
+
 // Table header cell / body cell (same as residents page)
 const th =
   "bg-white/4 px-2 py-2 font-medium first:rounded-l-md last:rounded-r-md";
@@ -310,6 +330,14 @@ function Avatar({
 export default function CommitteePage() {
   const [query, setQuery] = useState("");
   const [page, setPage] = useState(1);
+  // Members list in state, so a new member can be added to the table
+  const [members, setMembers] = useState<Member[]>(initialMembers);
+  // Add form open / close (true = form is visible)
+  const [open, setOpen] = useState(false);
+  // Member shown in the View Profile popup (null = popup closed)
+  const [viewing, setViewing] = useState<Member | null>(null);
+  // ADDED: member shown in the Edit drawer (null = drawer closed)
+  const [editing, setEditing] = useState<Member | null>(null);
   // Open action menu (fixed position so the table scroll area never clips it)
   const [menu, setMenu] = useState<{
     id: number;
@@ -326,7 +354,75 @@ export default function CommitteePage() {
         v.toLowerCase().includes(q),
       ),
     );
-  }, [query]);
+  }, [query, members]);
+
+  // Form Save -> new member appears at the top of the table
+  const handleSave = (data: CommitteeMemberPayload) => {
+    const shown = data.responsibilities.slice(0, 2);
+    const extra = data.responsibilities.length - shown.length;
+
+    setMembers((prev) => [
+      {
+        id: data.id,
+        name: data.name,
+        sub: `Flat • ${data.unit}`,
+        designation: data.designation,
+        unit: data.unit,
+        tower: data.tower || "-",
+        phone: data.phone,
+        email: data.email || "-",
+        responsibilities: extra > 0 ? [...shown, `+${extra} more`] : shown,
+        termRange: `${formatDate(data.termStart)} - ${formatDate(data.termEnd)}`,
+        termProgress: 0,
+        status: data.status as MemberStatus,
+        lastUpdated: formatDate(new Date().toISOString()),
+      },
+      ...prev,
+    ]);
+    // TODO: add the API call here
+  };
+
+  // ADDED: Edit form Save -> the same row is updated in the table
+  const handleEdit = (data: EditMemberPayload) => {
+    const shown = data.responsibilities.slice(0, 2);
+    const extra = data.responsibilities.length - shown.length;
+
+    setMembers((prev) =>
+      prev.map((m) => {
+        if (m.id !== data.id) return m;
+        // Keep the old floor part of "Tower A • 12th"
+        const floor = m.tower.split(" • ")[1];
+        return {
+          ...m,
+          name: data.name,
+          designation: data.designation,
+          unit: data.unit,
+          tower: data.tower
+            ? floor
+              ? `${data.tower} • ${floor}`
+              : data.tower
+            : m.tower,
+          phone: data.phone,
+          email: data.email || "-",
+          responsibilities: extra > 0 ? [...shown, `+${extra} more`] : shown,
+          termRange: `${formatDate(data.termStart)} - ${formatDate(data.termEnd)}`,
+          status: data.status as MemberStatus,
+          lastUpdated: formatDate(new Date().toISOString()),
+        };
+      }),
+    );
+    // TODO: add the API call here
+  };
+
+  // CHANGED: runs when an action menu item is clicked
+  const handleMenuAction = (label: string) => {
+    const selected = members.find((m) => m.id === menu?.id);
+    // "View Profile" opens the profile popup for the selected row
+    if (label === "View Profile" && selected) setViewing(selected);
+    // ADDED: "Edit Member" opens the edit drawer for the selected row
+    if (label === "Edit Member" && selected) setEditing(selected);
+    setMenu(null);
+  };
 
   // Close the action menu on outside click, scroll or resize
   useEffect(() => {
@@ -384,9 +480,10 @@ export default function CommitteePage() {
         <motion.div variants={item} className="flex items-center gap-2">
           <button
             type="button"
+            onClick={() => setOpen(true)}
             className="flex cursor-pointer items-center justify-center gap-2 rounded-lg bg-linear-to-r from-[#6C63FF] to-[#4DA3FF] px-4 py-2.5 text-xs font-semibold text-white transition hover:opacity-90 active:scale-95"
           >
-            <Plus className="h-3.5 w-3.5" /> Add Member
+            <Plus className="h-3.5 w-3.5" /> Add Committee Member
           </button>
           <button
             type="button"
@@ -863,7 +960,7 @@ export default function CommitteePage() {
             <button
               key={label}
               type="button"
-              onClick={() => setMenu(null)}
+              onClick={() => handleMenuAction(label)}
               className={`flex w-full cursor-pointer items-center gap-2 rounded-md px-3 py-2 text-left text-xs font-medium transition ${
                 danger
                   ? "text-red-400 hover:bg-red-500/10"
@@ -876,6 +973,27 @@ export default function CommitteePage() {
           ))}
         </div>
       )}
+
+      {/* Add Committee Member form (opens when open = true) */}
+      <AddCommitteeMemberModal
+        open={open}
+        onClose={() => setOpen(false)}
+        onSave={handleSave}
+      />
+
+      {/* View Profile popup (opens when viewing has a member) */}
+      <ViewCommitteeProfileModal
+        member={viewing}
+        photo={viewing ? PHOTOS[viewing.name] : undefined}
+        onClose={() => setViewing(null)}
+      />
+
+      {/* ADDED: Edit Member drawer (opens when editing has a member) */}
+      <EditCommitteeMemberModal
+        member={editing}
+        onClose={() => setEditing(null)}
+        onSave={handleEdit}
+      />
     </div>
   );
 }

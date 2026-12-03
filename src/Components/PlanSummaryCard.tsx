@@ -1,368 +1,353 @@
 'use client'
 
 import { useState } from 'react'
+import Image from 'next/image'
 import { motion, type Variants } from 'framer-motion'
-import {
-  Users,
-  Database,
-  BarChart3,
-  Headphones,
-  Lock,
-  Check,
-  Pencil,
-  Mail,
-  UserCheck,
-  type LucideIcon,
-} from 'lucide-react'
 
-/* ---------- Animation (same style as Residents.tsx) ---------- */
+/* ---------- Animation variants (same style as Platform.tsx) ---------- */
 
-// Row of cards: cards appear one after another
-const rowVariants: Variants = {
+// Header block: items appear one after another
+const header: Variants = {
   hidden: {},
-  show: { transition: { staggerChildren: 0.2 } },
+  show: { transition: { staggerChildren: 0.15 } },
 }
 
-// Whole card: rises up with a small zoom, then children appear one by one
-const cardVariants: Variants = {
-  hidden: { opacity: 0, y: 80, scale: 0.9 },
-  show: {
-    opacity: 1,
-    y: 0,
-    scale: 1,
-    transition: {
-      duration: 0.8,
-      ease: 'easeOut',
-      staggerChildren: 0.12,
-      delayChildren: 0.3,
-    },
-  },
-}
-
-// Each block inside the card fades in while moving up
+// Text fades in while moving up
 const fadeUp: Variants = {
   hidden: { opacity: 0, y: 30 },
   show: { opacity: 1, y: 0, transition: { duration: 0.7, ease: 'easeOut' } },
 }
 
-// Feature list: rows appear one after another
-const listVariants: Variants = {
+// Cards grid: cards pop in one by one
+const grid: Variants = {
   hidden: {},
-  show: { transition: { staggerChildren: 0.1 } },
+  show: { transition: { staggerChildren: 0.1, delayChildren: 0.1 } },
 }
 
-/* ---------- Data (replace with API / selected plan later) ---------- */
+// Single card: rises up with a small zoom
+const card: Variants = {
+  hidden: { opacity: 0, y: 40, scale: 0.95 },
+  show: {
+    opacity: 1,
+    y: 0,
+    scale: 1,
+    transition: { duration: 0.6, ease: 'easeOut' },
+  },
+}
+
+/* ---------- Data (replace with API data later) ---------- */
 
 type Plan = {
   id: string
   name: string
   desc: string
-  color: string // top section background color
-  badgeYearly: string // badge text for yearly billing
-  badgeMonthly: string // badge text for monthly billing
-  yearlyHeaderPrice: number // big price shown for yearly billing
-  yearlyNote: string // small text under the price (yearly billing)
-  monthlyPrice: number // price for monthly billing
-  yearlyTotal: number // yearly amount before discount
-  discountPercent: number
-  lineLabel: string // first line of the price breakup
-  note: string // small note at the bottom
-  features: { label: string; icon: LucideIcon }[]
+  price: number // monthly price in dollars
+  features: string[]
+  popular?: boolean // highlights the middle card
 }
+
+const YEARLY_DISCOUNT = 25 // % saved when paying yearly
 
 const PLANS: Plan[] = [
   {
-    id: 'starter',
-    name: 'Starter',
-    desc: 'For small societies getting started.',
-    color: '#0C1930',
-    badgeYearly: 'Starter Annual',
-    badgeMonthly: 'Starter Monthly',
-    yearlyHeaderPrice: 15,
-    yearlyNote: '$182/yr',
-    monthlyPrice: 19,
-    yearlyTotal: 228,
-    discountPercent: 20,
-    lineLabel: 'Starter × 5 seats',
-    note: '14-day free trial · No charge until Feb 14, 2027',
+    id: 'standard',
+    name: 'Standard',
+    desc: 'Experience the excellence of our services with a handful of small projects.',
+    price: 999,
     features: [
-      { label: 'Up to 5 seats', icon: Users },
-      { label: '50 GB Storage', icon: Database },
-      { label: 'Basic Reports', icon: BarChart3 },
-      { label: 'Email Support', icon: Mail },
+      'One request at a time',
+      'Two weeks design sprint',
+      'Unlimited requests & revisions',
+      'Up to 1 meeting per week',
+      'Dev ready Figma files',
+      'Unlimited Stock Photos',
     ],
   },
   {
-    id: 'growth',
-    name: 'Growth',
-    desc: 'For scaling teams that need automation and control.',
-    color: '#0C1930',
-    badgeYearly: 'Growth Annual · Popular',
-    badgeMonthly: 'Growth Monthly · Popular',
-    yearlyHeaderPrice: 49,
-    yearlyNote: '$588/yr',
-    monthlyPrice: 49,
-    yearlyTotal: 588,
-    discountPercent: 20,
-    lineLabel: 'Growth × 25 seats',
-    note: '14-day free trial · No charge until Feb 14, 2027',
+    id: 'premium',
+    name: 'Premium',
+    desc: 'Ideal for burgeoning startups seeking continuous design assistance.',
+    price: 2999,
+    popular: true,
     features: [
-      { label: 'Up to 25 seats included', icon: Users },
-      { label: '500 GB Secure Storage', icon: Database },
-      { label: 'Advanced Analytics & Reports', icon: BarChart3 },
-      { label: 'Priority Support + SLA', icon: Headphones },
-      { label: 'SSO / SAML & Audit Logs', icon: Lock },
+      'One request at a time',
+      '3 -5 business days delivery',
+      'Unlimited requests & revisions',
+      'Up to 1 meeting per week',
+      'Dev ready Figma files',
+      'Unlimited Stock Photos',
     ],
   },
   {
-    id: 'enterprise',
-    name: 'Enterprise',
-    desc: 'For large communities needing full control.',
-    color: '#0C1930',
-    badgeYearly: 'Best for large societies',
-    badgeMonthly: 'Best for large societies',
-    yearlyHeaderPrice: 79,
-    yearlyNote: '$950/yr',
-    monthlyPrice: 99,
-    yearlyTotal: 1188,
-    discountPercent: 20,
-    lineLabel: 'Enterprise × unlimited seats',
-    note: 'Custom onboarding · No charge until Feb 14, 2027',
+    id: 'premium-plus',
+    name: 'Premium +',
+    desc: 'Ideal choice for agencies that are committed to providing top-notch service to their clients.',
+    price: 3499,
     features: [
-      { label: 'Unlimited seats', icon: Users },
-      { label: '2 TB Storage', icon: Database },
-      { label: 'Custom Analytics + API', icon: BarChart3 },
-      { label: 'Dedicated Manager', icon: UserCheck },
-      { label: '24/7 Support, SSO', icon: Headphones },
+      'Two request at a time',
+      '3 -5 business days delivery',
+      'Unlimited requests & agreements',
+      'Flexible weekly meetings',
+      'Dev ready Figma files',
+      'Unlimited Stock Photos',
     ],
   },
 ]
 
-// Money format: $1,234.00
-const money = (n: number) =>
-  `$${n.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`
+// Number format: 2999 -> 2,999
+const fmt = (n: number) => n.toLocaleString('en-US')
 
-/* ---------- Single plan card (same design for every plan) ---------- */
+/* ---------- Single pricing card ---------- */
 
-function PlanCard({ plan }: { plan: Plan }) {
-  // "monthly" or "yearly" billing
-  const [billing, setBilling] = useState<'monthly' | 'yearly'>('yearly')
-  const isYearly = billing === 'yearly'
-
-  // Price calculation
-  const subtotal = isYearly ? plan.yearlyTotal : plan.monthlyPrice
-  const discount = isYearly ? (plan.yearlyTotal * plan.discountPercent) / 100 : 0
-  const tax = 0
-  const total = subtotal - discount + tax
+function PricingCard({ plan, yearly }: { plan: Plan; yearly: boolean }) {
+  // Yearly billing gets the discount
+  const price = yearly
+    ? Math.round(plan.price * (1 - YEARLY_DISCOUNT / 100))
+    : plan.price
 
   return (
-    // Card column: 340px max width, full height so all cards match in a row
     <motion.div
-      variants={cardVariants}
-      className="mx-auto flex h-full w-full max-w-[340px] flex-col"
+      variants={card}
+      className={`relative isolate flex h-full w-full flex-col rounded-2xl p-4 text-white sm:p-5 ${
+        plan.popular
+          ? // Middle card: stronger glass, teal border, taller on large screens
+            'z-10 border border-[#55CBFB]/50 bg-gradient-to-b from-white/20 via-white/10 to-white/5 shadow-[inset_0_1px_0_rgba(255,255,255,0.35),inset_0_0_30px_rgba(85,203,251,0.08),0_20px_50px_rgba(0,0,0,0.45)] backdrop-blur-2xl backdrop-saturate-150 lg:-my-5 lg:py-9'
+          : // Side cards: frosted glass
+            'border border-white/20 bg-gradient-to-b from-white/15 via-white/[0.07] to-white/[0.03] shadow-[inset_0_1px_0_rgba(255,255,255,0.25),0_15px_40px_rgba(0,0,0,0.35)] backdrop-blur-xl backdrop-saturate-150 lg:py-7'
+      }`}
     >
-      {/* =========================================================
-          MAIN PLAN CARD (colored top + light bottom)
-          ========================================================= */}
-      <div
-        className="flex h-full flex-col overflow-hidden rounded-[18px] shadow-xl"
-        style={{ background: plan.color }}
-      >
-        {/* ---------- Colored top section ---------- */}
-        <div className="shrink-0 px-3.5 pb-3 pt-3 text-white sm:px-4 sm:pt-3.5">
-          {/* Badge + Edit plan button */}
-          <motion.div
-            variants={fadeUp}
-            className="flex items-center justify-between gap-2"
-          >
-            <span className="flex items-center gap-1.5 rounded-full border border-white/15 bg-white/5 px-2 py-0.5 text-[9px] font-medium text-white sm:text-[10px]">
-              <span className="h-1.5 w-1.5 rounded-full bg-emerald-400" />
-              {isYearly ? plan.badgeYearly : plan.badgeMonthly}
+      {/* Glass shine: soft light from the top-left corner */}
+      <div className="pointer-events-none absolute inset-0 -z-10 rounded-2xl bg-[radial-gradient(120%_80%_at_0%_0%,rgba(255,255,255,0.22)_0%,rgba(255,255,255,0)_55%)]" />
+
+      {/* Glass top edge line */}
+      <div className="pointer-events-none absolute inset-x-6 top-0 h-px bg-gradient-to-r from-transparent via-white/60 to-transparent" />
+
+      {/* Plan name + optional "Popular" badge */}
+      <div className="flex items-center gap-2">
+        <h3 className="text-lg font-medium sm:text-xl">{plan.name}</h3>
+        {plan.popular && (
+          <span className="rounded bg-[#2F6BFF] px-1.5 py-0.5 text-[8px] font-semibold uppercase tracking-wide">
+            Popular
+          </span>
+        )}
+      </div>
+
+      {/* Short description */}
+      <p className="mt-2 min-h-[48px] text-[11px] font-light leading-relaxed text-slate-200">
+        {plan.desc}
+      </p>
+
+      {/* Price */}
+      <div className="mt-3 border-t border-white/15 pt-3">
+        <p className="flex items-start gap-0.5">
+          <span className="mt-1 text-[11px]">$</span>
+          <span className="text-3xl font-medium leading-none">{fmt(price)}</span>
+          <span className="self-end text-[11px] font-light text-slate-300">/mo</span>
+        </p>
+        <p className="mt-1.5 text-[9px] font-light leading-snug text-slate-300">
+          Pause or cancel anytime.
+          <br />7 days money-back guarantee
+        </p>
+      </div>
+
+      {/* Feature list */}
+      <ul className="mt-4 flex flex-col gap-2 pl-2">
+        {plan.features.map((feature) => (
+          <li key={feature} className="flex items-center gap-2">
+            <span className="h-1 w-1 shrink-0 rounded-full bg-white/70" />
+            <span className="text-[10px] font-light text-slate-100 sm:text-[11px]">
+              {feature}
             </span>
+          </li>
+        ))}
+      </ul>
 
-            <button
-              type="button"
-              className="flex cursor-pointer items-center gap-1 rounded-lg border border-white/15 bg-white/5 px-2 py-0.5 text-[9px] font-medium text-white transition hover:bg-white/10 sm:text-[10px]"
-            >
-              <Pencil className="h-2.5 w-2.5" />
-              Edit plan
-            </button>
-          </motion.div>
-
-          {/* Plan name + price */}
-          <motion.div
-            variants={fadeUp}
-            className="mt-2.5 flex items-start justify-between gap-3"
-          >
-            <div className="min-w-0">
-              <h3 className="text-lg font-bold leading-tight sm:text-xl">
-                {plan.name}
-              </h3>
-              <p className="mt-0.5 max-w-[150px] text-[9px] leading-snug text-slate-300 sm:text-[10px]">
-                {plan.desc}
-              </p>
-            </div>
-
-            <div className="shrink-0 text-right">
-              <p className="text-xl font-bold leading-none sm:text-2xl">
-                ${isYearly ? plan.yearlyHeaderPrice : plan.monthlyPrice}
-                <span className="ml-0.5 text-[11px] font-normal text-slate-300">
-                  /mo
-                </span>
-              </p>
-              <p className="mt-1 text-[9px] leading-tight text-slate-300">
-                {isYearly ? (
-                  <>
-                    billed annually ·
-                    <br />
-                    {plan.yearlyNote}
-                  </>
-                ) : (
-                  'billed monthly'
-                )}
-              </p>
-            </div>
-          </motion.div>
-
-          {/* Monthly / Yearly toggle */}
-          <motion.div
-            variants={fadeUp}
-            className="mt-2.5 grid grid-cols-2 rounded-full bg-white/10 p-0.5"
-          >
-            <button
-              type="button"
-              onClick={() => setBilling('monthly')}
-              className={`cursor-pointer rounded-full py-1 text-[10px] font-semibold transition sm:text-[11px] ${
-                !isYearly ? 'bg-white' : 'text-slate-300'
-              }`}
-              style={!isYearly ? { color: plan.color } : undefined}
-            >
-              Monthly
-            </button>
-
-            <button
-              type="button"
-              onClick={() => setBilling('yearly')}
-              className={`flex cursor-pointer items-center justify-center gap-1.5 rounded-full py-1 text-[10px] font-semibold transition sm:text-[11px] ${
-                isYearly ? 'bg-white' : 'text-slate-300'
-              }`}
-              style={isYearly ? { color: plan.color } : undefined}
-            >
-              Yearly
-              <span className="rounded-full bg-emerald-100 px-1.5 py-0.5 text-[8px] font-semibold text-emerald-600 sm:text-[9px]">
-                -{plan.discountPercent}%
-              </span>
-            </button>
-          </motion.div>
-        </div>
-
-        {/* ---------- Light bottom section ---------- */}
-        <div className="flex flex-1 flex-col rounded-t-[18px] bg-[#FAFAF7] px-3.5 pb-3 pt-3 text-slate-900 sm:px-4">
-          {/* Section label */}
-          <motion.p
-            variants={fadeUp}
-            className="text-[8px] font-semibold uppercase tracking-widest text-slate-400 sm:text-[9px]"
-          >
-            Included in your plan
-          </motion.p>
-
-          {/* Feature list (rows appear one by one) */}
-          <motion.ul
-            variants={listVariants}
-            className="mt-2 flex flex-col gap-1.5"
-          >
-            {plan.features.map(({ label, icon: Icon }) => (
-              <motion.li
-                key={label}
-                variants={fadeUp}
-                className="flex items-center gap-2"
-              >
-                <span className="flex h-5 w-5 shrink-0 items-center justify-center rounded-md bg-blue-50 text-[#2563EB]">
-                  <Icon className="h-3 w-3" />
-                </span>
-                <span className="min-w-0 flex-1 truncate text-[10px] font-medium text-slate-700 sm:text-[11px]">
-                  {label}
-                </span>
-                <Check className="h-3 w-3 shrink-0 text-emerald-500" />
-              </motion.li>
-            ))}
-          </motion.ul>
-
-          {/* Bottom block (pushed down so every card ends at the same level) */}
-          <div className="mt-auto">
-            {/* Divider */}
-            <div className="my-2.5 border-t border-slate-200" />
-
-            {/* Price breakup */}
-            <motion.div
-              variants={fadeUp}
-              className="flex flex-col gap-1 text-[10px] sm:text-[11px]"
-            >
-              <div className="flex items-center justify-between text-slate-500">
-                <span>{plan.lineLabel}</span>
-                <span className="font-medium text-slate-800">{money(subtotal)}</span>
-              </div>
-
-              <div className="flex items-center justify-between text-slate-500">
-                <span>Annual discount ({plan.discountPercent}%)</span>
-                <span className="font-medium text-emerald-600">
-                  {discount > 0 ? `-${money(discount)}` : money(0)}
-                </span>
-              </div>
-
-              <div className="flex items-center justify-between text-slate-500">
-                <span>Taxes &amp; fees (est.)</span>
-                <span className="font-medium text-slate-800">{money(tax)}</span>
-              </div>
-            </motion.div>
-
-            {/* Total due today */}
-            <motion.div
-              variants={fadeUp}
-              className="mt-2 flex items-center justify-between rounded-lg border border-slate-200 bg-white px-3 py-2"
-            >
-              <span className="text-[10px] font-semibold text-slate-900 sm:text-[11px]">
-                Total due today
-              </span>
-              <span className="text-sm font-bold text-slate-900 sm:text-base">
-                {money(total)}
-              </span>
-            </motion.div>
-
-            {/* Free trial note */}
-            <motion.p
-              variants={fadeUp}
-              className="mt-2 flex items-center justify-center gap-1.5 text-center text-[9px] text-slate-500 sm:text-[10px]"
-            >
-              <Lock className="h-3 w-3 shrink-0" />
-              {plan.note}
-            </motion.p>
-          </div>
-        </div>
+      {/* CTA button (pushed to the bottom so all cards align) */}
+      <div className="mt-auto pt-6">
+        <button
+          type="button"
+          className="cursor-pointer rounded-full bg-gradient-to-r from-[#55CBFB] to-[#1D4ED8] px-4 py-2 text-[10px] font-medium text-white shadow-lg transition hover:scale-105 hover:shadow-[#55CBFB]/40"
+        >
+          Get Started Now
+        </button>
       </div>
     </motion.div>
   )
 }
 
-/* ---------- Component ---------- */
+/* ---------- Main section ---------- */
 
-export default function PlanSummaryCard() {
+export default function PlansPricing() {
+  // false = Pay Monthly, true = Pay Yearly
+  const [yearly, setYearly] = useState(false)
+
   return (
-    // Outer wrapper: centers the cards and keeps a gap from the parent div edges
-    <div className="flex w-full justify-center px-4 py-6 sm:px-6 sm:py-8">
-      {/* Cards row: 1 column on mobile, 3 columns on large screens.
-          Animation replays every time it enters the screen (scroll up or down) */}
-      <motion.div
-        variants={rowVariants}
-        initial="hidden"
-        whileInView="show"
-        viewport={{ once: false, amount: 0.15 }}
-        className="grid w-full max-w-[1100px] grid-cols-1 items-stretch gap-5 lg:grid-cols-3"
-      >
-        {PLANS.map((plan) => (
-          <PlanCard key={plan.id} plan={plan} />
-        ))}
-      </motion.div>
-    </div>
+    <section className="relative isolate w-full overflow-hidden bg-black py-14 sm:py-20 lg:py-24">
+      {/* Background image: img49.jpg from the /public folder */}
+      <Image
+        src="/img49.jpg"
+        alt=""
+        fill
+        priority
+        sizes="100vw"
+        className="-z-20 object-cover"
+      />
+
+      {/* Dark overlay so text stays readable */}
+      <div className="absolute inset-0 -z-10 bg-black/50" />
+
+      <div className="mx-auto w-full max-w-[900px] px-4 sm:px-6">
+        {/* ================= Top: features heading + billing toggle =================
+            Replays every time it enters the screen (scroll up or down) */}
+        <motion.div
+          variants={header}
+          initial="hidden"
+          whileInView="show"
+          viewport={{ once: false, amount: 0.3 }}
+          className="text-center"
+        >
+          {/* Heading (2 lines on desktop, same as Figma) */}
+          <motion.h2
+            variants={fadeUp}
+            className="mx-auto max-w-[566px] text-3xl font-bold leading-[1.1] text-white sm:text-4xl lg:text-[40px]"
+          >
+            Powerful features for{' '}
+            {/* Blue gradient text */}
+            <span className="bg-gradient-to-r from-[#55CBFB] to-[#1D4ED8] bg-clip-text text-transparent [box-decoration-break:clone]">
+              powerful creators
+            </span>
+          </motion.h2>
+
+          {/* Sub heading */}
+          <motion.p
+            variants={fadeUp}
+            className="mt-4 text-xs text-white sm:text-sm"
+          >
+            Choose a plan that&apos;s right for you
+          </motion.p>
+
+          {/* Pay Monthly  (dot)  Pay Yearly  + arrow + Save 25% */}
+          <motion.div
+            variants={fadeUp}
+            className="relative mx-auto mt-8 flex w-fit items-center gap-4 text-[11px] text-white sm:text-xs"
+          >
+            <button
+              type="button"
+              onClick={() => setYearly(false)}
+              className={`cursor-pointer transition ${yearly ? 'opacity-60' : 'font-semibold'}`}
+            >
+              Pay Monthly
+            </button>
+
+            {/* Small switch: white dot moves left / right */}
+            <button
+              type="button"
+              aria-label="Toggle billing period"
+              onClick={() => setYearly((v) => !v)}
+              className="relative h-5 w-9 cursor-pointer rounded-full bg-white/15 ring-1 ring-white/20 transition"
+            >
+              <span
+                className={`absolute top-1/2 h-3.5 w-3.5 -translate-y-1/2 rounded-full bg-white shadow transition-all duration-300 ${
+                  yearly ? 'left-[18px]' : 'left-[3px]'
+                }`}
+              />
+            </button>
+
+            <button
+              type="button"
+              onClick={() => setYearly(true)}
+              className={`cursor-pointer transition ${yearly ? 'font-semibold' : 'opacity-60'}`}
+            >
+              Pay Yearly
+            </button>
+
+            {/* Curly arrow + "Save 25%" (hidden on small screens) */}
+            <div className="pointer-events-none absolute left-full top-1/2 ml-1 hidden items-center sm:flex">
+              <svg
+                width="56"
+                height="30"
+                viewBox="0 0 56 30"
+                fill="none"
+                className="-mt-1"
+              >
+                {/* Swirl line ending with an arrow head pointing to "Pay Yearly" */}
+                <path
+                  d="M54 22C44 28 30 28 24 20C19 13 28 6 33 12C38 18 26 26 14 15C10 11 8 9 6 8M6 8L7 15M6 8L13 7"
+                  stroke="white"
+                  strokeWidth="1.6"
+                  strokeLinecap="round"
+                  strokeLinejoin="round"
+                />
+              </svg>
+              <span className="mt-3 whitespace-nowrap text-[11px] text-white">
+                Save {YEARLY_DISCOUNT}%
+              </span>
+            </div>
+          </motion.div>
+
+          {/* Save label for small screens (arrow is hidden there) */}
+          <motion.p
+            variants={fadeUp}
+            className="mt-2 text-[10px] text-slate-200 sm:hidden"
+          >
+            Save {YEARLY_DISCOUNT}% with yearly
+          </motion.p>
+        </motion.div>
+
+        {/* ================= Bottom: plans & pricing heading ================= */}
+        <motion.div
+          variants={header}
+          initial="hidden"
+          whileInView="show"
+          viewport={{ once: false, amount: 0.5 }}
+          className="mt-16 text-center sm:mt-24"
+        >
+          {/* Pill label */}
+          <motion.span
+            variants={fadeUp}
+            className="inline-flex items-center gap-1.5 rounded-full border border-[#55CBFB]/30 bg-[#0B2A3A]/70 px-3 py-1 text-[9px] font-semibold uppercase tracking-widest text-[#55CBFB] backdrop-blur-sm"
+          >
+            <span className="h-1.5 w-1.5 rounded-full bg-[#55CBFB]" />
+            Subscription
+          </motion.span>
+
+          {/* Title */}
+          <motion.h3
+            variants={fadeUp}
+            className="mt-3 text-2xl font-semibold text-white sm:text-3xl"
+          >
+            Plans &amp; Pricing
+          </motion.h3>
+
+          {/* Small paragraph */}
+          <motion.p
+            variants={fadeUp}
+            className="mx-auto mt-3 max-w-md text-[10px] leading-snug text-slate-300 sm:text-[11px]"
+          >
+            No shady charges, no unexpected shocks! Stick to one flat fee,
+            month after month, no money surprises here!
+          </motion.p>
+        </motion.div>
+
+        {/* Cards grid: 1 column (mobile), 2 (tablet), 3 with gap (desktop).
+            Also replays on every scroll */}
+        <motion.div
+          variants={grid}
+          initial="hidden"
+          whileInView="show"
+          viewport={{ once: false, amount: 0.15 }}
+          className="mx-auto mt-10 grid max-w-[820px] grid-cols-1 items-stretch gap-5 sm:grid-cols-2 lg:mt-14 lg:grid-cols-3 lg:gap-5"
+        >
+          {PLANS.map((plan) => (
+            <div
+              key={plan.id}
+              className="mx-auto flex w-full max-w-[300px] last:sm:col-span-2 last:sm:max-w-[300px] last:lg:col-span-1 lg:max-w-none"
+            >
+              <PricingCard plan={plan} yearly={yearly} />
+            </div>
+          ))}
+        </motion.div>
+      </div>
+    </section>
   )
 }

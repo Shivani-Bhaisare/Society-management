@@ -341,7 +341,7 @@ export default function LateFeeRulesPage() {
                   <th className={th}>Frequency</th>
                   <th className={th}>Effective From</th>
                   <th className={th}>Status</th>
-                  <th className={`${th} text-center`}>Actions</th>
+                  <th className={`${th} text-center`}>Action</th>
                 </tr>
               </thead>
               <tbody>
@@ -441,9 +441,6 @@ export default function LateFeeRulesPage() {
           >
             <Power className="h-3.5 w-3.5" /> Mark as {menuRule.active ? 'Inactive' : 'Active'}
           </button>
-
-          {/* Divider */}
-          <div className="my-1 border-t border-[#272D39]" />
 
           {/* Delete: opens the confirm popup */}
           <button

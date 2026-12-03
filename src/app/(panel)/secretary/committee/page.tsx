@@ -649,7 +649,7 @@ export default function CommitteePage() {
                   <th className={th}>Role</th>
                   <th className={th}>Phone</th>
                   <th className={th}>Status</th>
-                  <th className={`${th} text-center`}>Actions</th>
+                  <th className={`${th} text-center`}>Action</th>
                 </tr>
               </thead>
               <tbody>
