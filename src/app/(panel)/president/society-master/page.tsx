@@ -23,6 +23,8 @@ import {
   ParkingCircle,
   FileUp,
 } from "lucide-react";
+// Society Profile tab
+import SocietyProfile from "@/Components/SocietyProfile";
 // Towers & Blocks tab
 import SocietyTowersBlocks from "@/Components/SocietyTowersBlocks";
 // Floors tab
@@ -37,6 +39,8 @@ import SocietyResidents from "@/Components/SocietyResidents";
 import SocietyParking from "@/Components/SocietyParking";
 // Documents tab
 import SocietyDocuments from "@/Components/SocietyDocuments";
+// Custom Fields tab
+import SocietyCustomFields from "@/Components/SocietyCustomFields";
 
 /* ---------- Animation ---------- */
 
@@ -240,6 +244,11 @@ const Avatar = ({ name, src }: { name: string; src?: string }) => {
 export default function SocietyMasterPage() {
   const [tab, setTab] = useState("Overview");
 
+  // Society Profile tab has its own header, society card and tab bar
+  if (tab === "Society Profile") {
+    return <SocietyProfile tabs={tabs} activeTab={tab} onTabChange={setTab} />;
+  }
+
   // Towers & Blocks tab has its own header, society card and tab bar
   if (tab === "Towers & Blocks") {
     return <SocietyTowersBlocks tabs={tabs} activeTab={tab} onTabChange={setTab} />;
@@ -273,6 +282,11 @@ export default function SocietyMasterPage() {
   // Documents tab has its own header, society card and tab bar
   if (tab === "Documents") {
     return <SocietyDocuments tabs={tabs} activeTab={tab} onTabChange={setTab} />;
+  }
+
+  // Custom Fields tab has its own header, society card and tab bar
+  if (tab === "Custom Fields") {
+    return <SocietyCustomFields tabs={tabs} activeTab={tab} onTabChange={setTab} />;
   }
 
   return (
@@ -678,7 +692,7 @@ export default function SocietyMasterPage() {
               variants={item}
               className="flex items-center justify-center gap-2 rounded-lg border border-[#272D39] bg-[#10131A] px-3 py-3 text-[11px] text-slate-300 transition-colors hover:bg-white/5"
             >
-              <Icon className="h-4 w-4 shrink-0 text-slate-400" />{" "}
+              <Icon className="h-4 w-4 shrink-0 text-slate-400" />
               {l}
             </motion.button>
           ))}

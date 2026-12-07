@@ -10,6 +10,16 @@ import {
 } from "lucide-react";
 // Upload Document drawer
 import AdduploadDocumentsModal, { type DocumentPayload } from "@/Components/AdduploadDocumentsModal";
+// View Document Details modal
+import ViewDocumentDetailsModal, { type DocumentRecord } from "@/Components/ViewDocumentDetailsModal";
+// Edit Document drawer
+import EditDocumentModal, { type EditDocumentPayload } from "@/Components/EditDocumentModal";
+// Replace File modal
+import ReplaceFileModal from "@/Components/ReplaceFileModal";
+// Filter Documents modal
+import FilterDocumentModal, {
+  EMPTY_DOCUMENT_FILTERS, type DocumentFilterValues,
+} from "@/Components/FilterDocumentModal";
 
 /* ---------- Types ---------- */
 
@@ -56,6 +66,44 @@ const fileSizeText = (bytes: number) =>
   bytes >= 1024 * 1024
     ? `${(bytes / (1024 * 1024)).toFixed(1)} MB`
     : `${Math.max(1, Math.round(bytes / 1024))} KB`;
+
+// "12-Oct-2026" -> Date (used by the Uploaded Date filter)
+const MONTHS = ["jan", "feb", "mar", "apr", "may", "jun", "jul", "aug", "sep", "oct", "nov", "dec"];
+const parseDate = (value: string) => {
+  const [day, mon, year] = value.split("-");
+  return new Date(Number(year), MONTHS.indexOf(mon.toLowerCase()), Number(day));
+};
+
+// Check if a date matches the selected "Uploaded Date" option
+const matchesDate = (value: string, option: string) => {
+  if (!option) return true;
+  const date = parseDate(value);
+  const today = new Date();
+  today.setHours(0, 0, 0, 0);
+  const daysAgo = (today.getTime() - date.getTime()) / (1000 * 60 * 60 * 24);
+  switch (option) {
+    case "Today": return daysAgo === 0;
+    case "Last 7 Days": return daysAgo >= 0 && daysAgo < 7;
+    case "Last 30 Days": return daysAgo >= 0 && daysAgo < 30;
+    case "Last 90 Days": return daysAgo >= 0 && daysAgo < 90;
+    case "This Year": return date.getFullYear() === today.getFullYear();
+    default: return true;
+  }
+};
+
+// Table row -> data shape used by the View Document Details modal
+const toDocumentRecord = (d: DocumentRow): DocumentRecord => ({
+  id: d.id,
+  name: d.name,
+  fileName: `${d.name}.${d.fileType.toLowerCase()}`, // "Society Registration Certificate.pdf"
+  category: d.category,
+  fileType: d.fileType.toLowerCase(), // "pdf"
+  fileSize: d.fileSize,
+  entityType: d.linkedType,
+  linkedRecord: d.linkedName,
+  uploadedBy: d.uploadedBy,
+  uploadedDate: d.uploadedDate.replace(/-/g, " "), // "12-Oct-2026" -> "12 Oct 2026"
+});
 
 /* ---------- Animation and styles ---------- */
 
@@ -195,12 +243,21 @@ export default function SocietyDocuments({
   const [query, setQuery] = useState("");
   const [page, setPage] = useState(1);
   const [menu, setMenu] = useState<MenuState | null>(null);
+  const [viewing, setViewing] = useState<DocumentRow | null>(null); // View Details modal (null = closed)
+  const [editing, setEditing] = useState<DocumentRow | null>(null); // Edit Document drawer (null = closed)
+  const [replacing, setReplacing] = useState<DocumentRow | null>(null); // Replace File modal (null = closed)
+  const [filterOpen, setFilterOpen] = useState(false); // Filter modal open / closed
+  const [filters, setFilters] = useState<DocumentFilterValues>(EMPTY_DOCUMENT_FILTERS); // applied filters
 
-  // Search by document name, category or linked record
+  // Search by document name, category or linked record + apply the selected filters
   const q = query.trim().toLowerCase();
   const list = documents.filter(
     (d) =>
-      !q || [d.name, d.category, d.linkedType, d.linkedName].some((v) => v.toLowerCase().includes(q)),
+      (!q || [d.name, d.category, d.linkedType, d.linkedName].some((v) => v.toLowerCase().includes(q))) &&
+      (!filters.category || d.category === filters.category) &&
+      (!filters.linkedTo || d.linkedType === filters.linkedTo) &&
+      (!filters.fileType || d.fileType.toUpperCase() === filters.fileType) &&
+      matchesDate(d.uploadedDate, filters.uploadedDate),
   );
 
   // Pagination
@@ -234,6 +291,41 @@ export default function SocietyDocuments({
   const deleteDocument = (row: DocumentRow) => {
     setDocuments((prev) => prev.filter((d) => d.id !== row.id));
     onDelete?.(row);
+  };
+
+  // Save the edited document back into the table (only the table fields are updated)
+  const updateDocument = (data: EditDocumentPayload) => {
+    setDocuments((prev) =>
+      prev.map((d) =>
+        d.id === data.id
+          ? {
+              ...d,
+              name: data.name,
+              category: data.category,
+              linkedType: data.linkedType,
+              linkedName: data.linkedName,
+              fileType: data.fileType,
+              fileSize: data.fileSize,
+            }
+          : d,
+      ),
+    );
+  };
+
+  // Replace the file of a document (name and category stay the same; file type, size and date are updated)
+  const replaceFile = (row: DocumentRow, file: File) => {
+    setDocuments((prev) =>
+      prev.map((d) =>
+        d.id === row.id
+          ? {
+              ...d,
+              fileType: file.name.split(".").pop()?.toUpperCase() || d.fileType,
+              fileSize: fileSizeText(file.size),
+              uploadedDate: formatDate(),
+            }
+          : d,
+      ),
+    );
   };
 
   // Add the uploaded document at the top (linked to the society) and clear the search so it is visible
@@ -400,7 +492,14 @@ export default function SocietyDocuments({
             className="w-full rounded-lg border border-[#272D39] bg-[#10131A] py-2 pl-9 pr-3 text-xs text-slate-200 outline-none placeholder:text-slate-500 focus:border-[#A29CFF]/60"
           />
         </div>
-        <button type="button" onClick={onFilters} className={`${OUTLINE_BTN} sm:shrink-0`}>
+        <button
+          type="button"
+          onClick={() => {
+            setFilterOpen(true); // open the Filter modal
+            onFilters?.();
+          }}
+          className={`${OUTLINE_BTN} sm:shrink-0`}
+        >
           <ListFilter className="h-3.5 w-3.5" /> Filters
         </button>
       </motion.div>
@@ -522,10 +621,25 @@ export default function SocietyDocuments({
       {menu && menuRow && (
         <ActionMenu
           menu={menu}
-          onView={() => runAction(onView)}
-          onEdit={() => runAction(onEdit)}
+          onView={() =>
+            runAction((row) => {
+              setViewing(row); // open the View Document Details modal
+              onView?.(row);
+            })
+          }
+          onEdit={() =>
+            runAction((row) => {
+              setEditing(row); // open the Edit Document drawer
+              onEdit?.(row);
+            })
+          }
           onDownload={() => runAction(onDownload)}
-          onReplace={() => runAction(onReplace)}
+          onReplace={() =>
+            runAction((row) => {
+              setReplacing(row); // open the Replace File modal
+              onReplace?.(row);
+            })
+          }
           onDelete={() => runAction(deleteDocument)}
           onClose={() => setMenu(null)}
         />
@@ -536,6 +650,39 @@ export default function SocietyDocuments({
         open={uploading}
         onClose={() => setUploading(false)}
         onSave={addDocument}
+      />
+
+      {/* Edit Document drawer */}
+      <EditDocumentModal
+        document={editing}
+        onClose={() => setEditing(null)}
+        onSave={updateDocument}
+      />
+
+      {/* Replace File modal */}
+      <ReplaceFileModal
+        open={!!replacing}
+        documentName={replacing?.name}
+        onClose={() => setReplacing(null)}
+        onReplace={(file) => replacing && replaceFile(replacing, file)}
+      />
+
+      {/* Filter Documents modal (go back to page 1 when filters change) */}
+      <FilterDocumentModal
+        open={filterOpen}
+        onClose={() => setFilterOpen(false)}
+        initial={filters}
+        onApply={(data) => {
+          setFilters(data);
+          setPage(1);
+        }}
+      />
+
+      {/* View Document Details modal (Download uses the parent handler when given) */}
+      <ViewDocumentDetailsModal
+        record={viewing ? toDocumentRecord(viewing) : null}
+        onClose={() => setViewing(null)}
+        onDownload={onDownload && viewing ? () => onDownload(viewing) : undefined}
       />
     </div>
   );

@@ -12,6 +12,7 @@ import {
   ChevronLeft,
   ChevronRight,
   ChevronDown,
+  CreditCard,
   X,
 } from "lucide-react";
 import { Card, Badge } from "@/Components/ui";
@@ -339,7 +340,7 @@ export default function AccountsPayablePage() {
             onClick={() => setOpen(true)}
             className="flex cursor-pointer items-center justify-center gap-2 rounded-lg bg-linear-to-r from-[#6C63FF] to-[#4DA3FF] px-4 py-2.5 text-xs font-semibold text-white transition hover:opacity-90 active:scale-95"
           >
-            Record Payment
+            <CreditCard className="h-3.5 w-3.5" /> Record Payment
           </button>
         </motion.div>
       </motion.div>

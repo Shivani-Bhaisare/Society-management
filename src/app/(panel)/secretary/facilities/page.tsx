@@ -816,6 +816,14 @@ export default function FacilitiesPage() {
         </motion.div>
 
         <motion.div variants={item} className="flex flex-col gap-2 sm:flex-row sm:items-center">
+          {/* Primary button: opens the Add Facility modal */}
+          <button
+            type="button"
+            onClick={() => setShowFacilityModal(true)}
+            className="flex cursor-pointer items-center justify-center gap-2 rounded-lg bg-linear-to-r from-[#6C63FF] to-[#4DA3FF] px-4 py-2.5 text-xs font-semibold text-white transition hover:opacity-90 active:scale-95"
+          >
+            <Plus className="h-3.5 w-3.5" /> Add Facility
+          </button>
           <div className="relative w-full sm:w-64">
             <Search className="absolute left-3 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-slate-500" />
             <input
@@ -826,14 +834,6 @@ export default function FacilitiesPage() {
               className="w-full rounded-lg border border-[#272D39] bg-[#10131A] py-2 pl-9 pr-3 text-xs text-slate-200 outline-none placeholder:text-slate-500 focus:border-[#A29CFF]/60"
             />
           </div>
-          {/* Primary button: opens the Add Facility modal */}
-          <button
-            type="button"
-            onClick={() => setShowFacilityModal(true)}
-            className="flex cursor-pointer items-center justify-center gap-2 rounded-lg bg-linear-to-r from-[#6C63FF] to-[#4DA3FF] px-4 py-2.5 text-xs font-semibold text-white transition hover:opacity-90 active:scale-95"
-          >
-            <Plus className="h-3.5 w-3.5" /> Add Facility
-          </button>
         </motion.div>
       </motion.div>
 

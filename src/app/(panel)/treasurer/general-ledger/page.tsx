@@ -276,17 +276,17 @@ export default function GeneralLedgerPage() {
         <motion.div variants={item} className="flex gap-2">
           <button
             type="button"
-            onClick={exportExcel}
-            className="flex cursor-pointer items-center justify-center gap-2 rounded-lg border border-[#272D39] px-4 py-2.5 text-xs font-semibold text-slate-300 transition hover:bg-white/5 active:scale-95"
-          >
-            <Download className="h-3.5 w-3.5" /> Export Excel
-          </button>
-          <button
-            type="button"
             onClick={exportPDF}
             className="flex cursor-pointer items-center justify-center gap-2 rounded-lg bg-linear-to-r from-[#6C63FF] to-[#4DA3FF] px-4 py-2.5 text-xs font-semibold text-white transition hover:opacity-90 active:scale-95"
           >
             <FileText className="h-3.5 w-3.5" /> Export PDF
+          </button>
+          <button
+            type="button"
+            onClick={exportExcel}
+            className="flex cursor-pointer items-center justify-center gap-2 rounded-lg border border-[#272D39] px-4 py-2.5 text-xs font-semibold text-slate-300 transition hover:bg-white/5 active:scale-95"
+          >
+            <Download className="h-3.5 w-3.5" /> Export Excel
           </button>
         </motion.div>
       </motion.div>
