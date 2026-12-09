@@ -34,6 +34,14 @@ import ViewCleaningTaskDetailsModal, {
 import ViewCleaningPhotoModal, {
   type CleaningPhotoDetails,
 } from "@/Components/ViewCleaningPhotoModal";
+// ADDED: View Staff Attendance modal + its type (change the path if your file is in another folder)
+import ViewStaffAttendanceModal, {
+  type StaffAttendanceDetails,
+} from "@/Components/ViewStaffAttendanceModal";
+// ADDED: Edit Staff Attendance modal + its type (change the path if your file is in another folder)
+import EditStaffAttendanceModal, {
+  type EditAttendanceDetails,
+} from "@/Components/EditStaffAttendanceModal";
 
 /* ---------- Animation (same as Digital Voting page) ---------- */
 
@@ -331,6 +339,14 @@ export default function HouseKeepingManagementPage() {
   const [viewTask, setViewTask] = useState<CleaningTaskDetails | null>(null);
   // ADDED: photo shown in the View Photo modal (null = closed)
   const [viewPhoto, setViewPhoto] = useState<CleaningPhotoDetails | null>(null);
+  // ADDED: attendance record shown in the View Staff Attendance modal + open / close state
+  // (record is kept on close so the modal does not go blank during the exit animation)
+  const [attViewOpen, setAttViewOpen] = useState(false);
+  const [attViewRecord, setAttViewRecord] = useState<StaffAttendanceDetails | undefined>(undefined);
+  // ADDED: attendance record shown in the Edit Staff Attendance modal + open / close state
+  // (record is kept on close so the modal does not go blank during the exit animation)
+  const [editOpen, setEditOpen] = useState(false);
+  const [editRecord, setEditRecord] = useState<EditAttendanceDetails | undefined>(undefined);
   // Open action menu (fixed position so the table scroll area never clips it)
   const [menu, setMenu] = useState<{ id: string; top: number; left: number } | null>(null);
 
@@ -863,7 +879,27 @@ export default function HouseKeepingManagementPage() {
             type="button"
             role="menuitem"
             onClick={() => {
-              // TODO: open the attendance View Details modal here
+              // CHANGED: opens the View Staff Attendance modal with this row's data
+              setAttViewRecord({
+                staffName: menuAttendance.staff,
+                staffMeta: `${menuAttendance.id} · ${menuAttendance.area}`,
+                attendanceDate: menuAttendance.date,
+                status: menuAttendance.status,
+                checkIn: menuAttendance.checkIn || "--",
+                source: "Supervisor Entry", // TODO: add the source from the API
+                instruction: menuAttendance.checkIn
+                  ? `${menuAttendance.date} ${menuAttendance.checkIn}`
+                  : "", // TODO: add the instruction text from the API
+                history: menuAttendance.checkIn
+                  ? [
+                      {
+                        title: `Recorded as ${menuAttendance.status}`,
+                        meta: `${menuAttendance.date}, ${menuAttendance.checkIn} · Supervisor`,
+                      },
+                    ]
+                  : [], // TODO: add the record history from the API
+              });
+              setAttViewOpen(true);
               setMenu(null);
             }}
             className="flex w-full cursor-pointer items-center gap-2 rounded-md px-3 py-2 text-left text-xs font-medium text-slate-300 transition hover:bg-white/5 hover:text-white"
@@ -878,7 +914,17 @@ export default function HouseKeepingManagementPage() {
             role="menuitem"
             disabled={!CAN_EDIT_ATTENDANCE}
             onClick={() => {
-              // TODO: open the Edit Attendance modal here
+              // CHANGED: opens the Edit Staff Attendance modal with this row's data
+              setEditRecord({
+                staffName: menuAttendance.staff,
+                previousStatus: menuAttendance.status,
+                previousCheckIn: menuAttendance.checkIn,
+                previousCheckOut: menuAttendance.checkOut,
+                status: menuAttendance.status,
+                checkIn: menuAttendance.checkIn,
+                checkOut: menuAttendance.checkOut,
+              });
+              setEditOpen(true);
               setMenu(null);
             }}
             className="flex w-full cursor-pointer items-center gap-2 rounded-md px-3 py-2 text-left text-xs font-medium text-slate-300 transition hover:bg-white/5 hover:text-white disabled:cursor-not-allowed disabled:text-slate-600 disabled:hover:bg-transparent disabled:hover:text-slate-600"
@@ -920,6 +966,24 @@ export default function HouseKeepingManagementPage() {
 
       {/* ADDED: View Photo modal */}
       <ViewCleaningPhotoModal photo={viewPhoto} onClose={() => setViewPhoto(null)} />
+
+      {/* ADDED: View Staff Attendance modal */}
+      <ViewStaffAttendanceModal
+        open={attViewOpen}
+        onClose={() => setAttViewOpen(false)}
+        record={attViewRecord}
+      />
+
+      {/* ADDED: Edit Staff Attendance modal */}
+      <EditStaffAttendanceModal
+        open={editOpen}
+        onClose={() => setEditOpen(false)}
+        record={editRecord}
+        onSave={(values) => {
+          // TODO: update the attendance row / call the API here
+          console.log(values);
+        }}
+      />
     </div>
   );
 }

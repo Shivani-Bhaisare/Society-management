@@ -1,8 +1,9 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { AnimatePresence, motion } from "framer-motion";
-import { Calendar, ChevronDown, ChevronLeft, ChevronRight, X } from "lucide-react";
+import { Calendar, ChevronDown, ChevronLeft, ChevronRight } from "lucide-react";
+// CHANGED: Calender Detail modal (keep this file in the Components folder, change the path if needed)
+import ViewCalenderDetailModal from "@/Components/ViewCalenderDetailModal";
 
 /* ---------- Types ---------- */
 type Status = "Confirmed" | "Pending" | "Completed";
@@ -55,13 +56,15 @@ function Select({ value, options, onChange }: { value: string; options: string[]
         value={value}
         onChange={(e) => onChange(e.target.value)}
         aria-label={options[0]}
-        className="w-full appearance-none rounded-full border border-[#272D39] bg-[#10131A] py-2 pl-4 pr-9 text-xs text-gray-300 outline-none focus:border-[#A29CFF]"
+        className="w-full cursor-pointer appearance-none rounded-lg border border-[#272D39] bg-[#10131A] py-2 pl-3 pr-9 text-xs text-slate-300 outline-none transition-colors hover:bg-white/5 focus:border-[#A29CFF]/60"
       >
         {options.map((o) => (
-          <option key={o}>{o}</option>
+          <option key={o} value={o} className="bg-[#10131A]">
+            {o}
+          </option>
         ))}
       </select>
-      <ChevronDown className="pointer-events-none absolute right-3 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-gray-400" />
+      <ChevronDown className="pointer-events-none absolute right-3 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-slate-300" />
     </div>
   );
 }
@@ -85,8 +88,9 @@ export function BookingCalendarHeader({
       <div className="flex gap-2">
         <Select value={filters.amenity} options={amenities} onChange={(amenity) => onChange({ ...filters, amenity })} />
         <Select
-          value={filters.status}
-          options={["All Statuses", "Confirmed", "Pending", "Completed"]}
+          // CHANGED: label is now "All Status" (old "All Statuses" value from the parent is still accepted)
+          value={filters.status === "All Statuses" ? "All Status" : filters.status}
+          options={["All Status", "Confirmed", "Pending", "Completed"]}
           onChange={(status) => onChange({ ...filters, status })}
         />
       </div>
@@ -112,7 +116,7 @@ export default function AmenityCalender({ filters }: { filters: CalendarFilters 
   const bookings = BOOKINGS.filter(
     (b) =>
       (filters.amenity === "All Amenities" || b.amenity === filters.amenity) &&
-      (filters.status === "All Statuses" || b.status === filters.status)
+      (filters.status === "All Status" || filters.status === "All Statuses" || b.status === filters.status)
   );
   const bookingsOn = (d: Date) => bookings.filter((b) => b.date === toKey(d));
 
@@ -260,49 +264,8 @@ export default function AmenityCalender({ filters }: { filters: CalendarFilters 
         )}
       </div>
 
-      {/* Right-side drawer with booking details */}
-      <AnimatePresence>
-        {active && (
-          <motion.div
-            initial={{ opacity: 0 }}
-            animate={{ opacity: 1 }}
-            exit={{ opacity: 0 }}
-            onClick={() => setActive(null)}
-            className="fixed inset-0 z-50 flex justify-end bg-black/60"
-          >
-            <motion.aside
-              initial={{ x: "100%" }}
-              animate={{ x: 0 }}
-              exit={{ x: "100%" }}
-              transition={{ type: "tween", duration: 0.25 }}
-              onClick={(e) => e.stopPropagation()}
-              className="h-full w-full max-w-md overflow-y-auto border-l border-[#272D39] bg-[#10131A] p-5"
-            >
-              <div className="mb-6 flex items-center justify-between">
-                <h3 className="text-lg font-semibold text-white">Booking Details</h3>
-                <button type="button" aria-label="Close" onClick={() => setActive(null)} className="text-gray-400 hover:text-white">
-                  <X className="h-5 w-5" />
-                </button>
-              </div>
-              <dl className="space-y-4">
-                {[
-                  ["Amenity", active.amenity],
-                  ["Resident", active.resident],
-                  ["Unit", active.unit],
-                  ["Date", active.date],
-                  ["Time", active.time],
-                  ["Status", active.status],
-                ].map(([label, value]) => (
-                  <div key={label} className="flex justify-between border-b border-[#272D39] pb-3 text-sm">
-                    <dt className="text-gray-400">{label}</dt>
-                    <dd className="text-white">{value}</dd>
-                  </div>
-                ))}
-              </dl>
-            </motion.aside>
-          </motion.div>
-        )}
-      </AnimatePresence>
+      {/* CHANGED: centered Calender Detail modal (was the right-side drawer) */}
+      <ViewCalenderDetailModal calender={active} onClose={() => setActive(null)} />
     </>
   );
 }

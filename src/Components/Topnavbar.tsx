@@ -132,7 +132,7 @@ export default function Topnavbar({
             aria-expanded={profileOpen}
             className="flex items-center gap-2 rounded-lg border border-[#272D39] py-1.5 pl-1.5 pr-2 transition-colors hover:bg-white/5 sm:pr-3"
           >
-            <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-gradient-to-br from-[#6C63FF] to-[#8B85FF] text-[11px] font-bold text-white">
+            <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-gradient-to-br from-[#6C63FF] to-[#4DA3FF] text-[11px] font-bold text-white">
               {user.initials}
             </div>
 

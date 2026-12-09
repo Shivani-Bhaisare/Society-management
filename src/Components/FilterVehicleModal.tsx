@@ -1,0 +1,268 @@
+'use client'
+
+import { useEffect, useState } from 'react'
+import { createPortal } from 'react-dom'
+import { AnimatePresence, motion } from 'framer-motion'
+import {
+  X, SlidersHorizontal, Car, Building2, CircleCheck, ParkingSquare,
+  RotateCcw, Check, ChevronDown,
+} from 'lucide-react'
+
+// Config (replace with API data later)
+
+const DEFAULT_VEHICLE_TYPES = ['Two Wheeler', 'Four Wheeler', 'Bicycle', 'Other']
+const DEFAULT_TOWERS = ['Tower A', 'Tower B', 'Tower C', 'Tower D']
+const STATUSES = ['Active', 'Inactive']
+const PARKING_OPTIONS = ['Allocated', 'Not Allocated']
+
+// Filter value types ("" means "all", no filter on that field)
+export type VehicleFilterValues = {
+  vehicleType: string
+  tower: string
+  status: string
+  parking: string
+}
+
+export const EMPTY_VEHICLE_FILTERS: VehicleFilterValues = {
+  vehicleType: '',
+  tower: '',
+  status: '',
+  parking: '',
+}
+
+// Hide the scrollbar but keep scrolling
+const noScrollbar =
+  '[scrollbar-width:none] [-ms-overflow-style:none] [&::-webkit-scrollbar]:hidden'
+
+// Styles (same as FilterStaffModal)
+// bg: #10131A | input bg: #0B0E14 | border: #272D39 | accent: #6C63FF / #4DA3FF
+
+const inputCls = (icon = false) =>
+  `w-full rounded-md border border-[#272D39] bg-[#0B0E14] py-2 text-[11px] text-white outline-none transition-colors placeholder:text-slate-500 focus:border-[#6C63FF] sm:py-2.5 sm:text-xs ${
+    icon ? 'pl-8 pr-2.5' : 'px-2.5'
+  }`
+
+// Label + input wrapper
+function Field({
+  label, className = '', children,
+}: {
+  label: string
+  className?: string
+  children: React.ReactNode
+}) {
+  return (
+    <div className={`min-w-0 ${className}`}>
+      <label className="mb-1 block text-[10px] text-slate-400 sm:text-[11px]">
+        {label}
+      </label>
+      {children}
+    </div>
+  )
+}
+
+// Select with a small icon on the left and a chevron on the right (first option is blank)
+function IconSelect({
+  icon: Icon, options, ...props
+}: {
+  icon: React.ElementType
+  options: string[]
+} & React.SelectHTMLAttributes<HTMLSelectElement>) {
+  return (
+    <div className="relative">
+      <Icon className="pointer-events-none absolute left-2.5 top-1/2 h-3 w-3 -translate-y-1/2 text-slate-500" />
+      <select
+        {...props}
+        className={`${inputCls(true)} cursor-pointer appearance-none pr-7`}
+      >
+        {/* Blank option (shown when nothing is selected) */}
+        <option value="" className="bg-[#10131A] text-white" />
+        {options.map((o) => (
+          <option key={o} value={o} className="bg-[#10131A] text-white">{o}</option>
+        ))}
+      </select>
+      <ChevronDown className="pointer-events-none absolute right-2.5 top-1/2 h-3 w-3 -translate-y-1/2 text-slate-400" />
+    </div>
+  )
+}
+
+// Modal wrapper (handles open / close animation)
+
+export default function FilterVehicleModal({
+  open,
+  onClose,
+  onApply,
+  onReset,
+  initial = EMPTY_VEHICLE_FILTERS,
+  vehicleTypes = DEFAULT_VEHICLE_TYPES,
+  towers = DEFAULT_TOWERS,
+}: {
+  open: boolean
+  onClose: () => void
+  // Called with the selected filters when "Apply Filters" is clicked
+  onApply?: (data: VehicleFilterValues) => void
+  // Called when "Reset Filters" is clicked
+  onReset?: () => void
+  // Starting values (blank by default)
+  initial?: VehicleFilterValues
+  vehicleTypes?: string[]
+  towers?: string[]
+}) {
+  return (
+    <AnimatePresence>
+      {open && (
+        <Body
+          onClose={onClose}
+          onApply={onApply}
+          onReset={onReset}
+          initial={initial}
+          vehicleTypes={vehicleTypes}
+          towers={towers}
+        />
+      )}
+    </AnimatePresence>
+  )
+}
+
+function Body({
+  onClose, onApply, onReset, initial, vehicleTypes, towers,
+}: {
+  onClose: () => void
+  onApply?: (data: VehicleFilterValues) => void
+  onReset?: () => void
+  initial: VehicleFilterValues
+  vehicleTypes: string[]
+  towers: string[]
+}) {
+  // Local draft: nothing is applied until "Apply Filters" is clicked
+  const [v, setV] = useState<VehicleFilterValues>(initial)
+
+  // Lock background page scroll while the modal is open + close on Esc
+  useEffect(() => {
+    const html = document.documentElement
+    const body = document.body
+    const prevHtml = html.style.overflow
+    const prevBody = body.style.overflow
+    html.style.overflow = 'hidden'
+    body.style.overflow = 'hidden'
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') onClose()
+    }
+    window.addEventListener('keydown', onKey)
+    return () => {
+      html.style.overflow = prevHtml
+      body.style.overflow = prevBody
+      window.removeEventListener('keydown', onKey)
+    }
+  }, [onClose])
+
+  // Connects a select to the draft state
+  const bind = (k: keyof VehicleFilterValues) => ({
+    value: v[k] ?? '',
+    onChange: (e: React.ChangeEvent<HTMLSelectElement>) => {
+      const val = e.target.value
+      setV((p) => ({ ...p, [k]: val }))
+    },
+  })
+
+  function submit(ev: React.FormEvent<HTMLFormElement>) {
+    ev.preventDefault()
+    // TODO: add API call here
+    onApply?.(v)
+    onClose()
+  }
+
+  // Clear every filter, apply immediately and close
+  function reset() {
+    setV(EMPTY_VEHICLE_FILTERS)
+    onApply?.(EMPTY_VEHICLE_FILTERS)
+    onReset?.()
+    onClose()
+  }
+
+  return createPortal(
+    // Dark backdrop (fades in 0.25s) with the modal centered on screen.
+    // Click outside closes the modal
+    <motion.div
+      initial={{ opacity: 0 }}
+      animate={{ opacity: 1 }}
+      exit={{ opacity: 0 }}
+      transition={{ duration: 0.25 }}
+      onClick={onClose}
+      className="fixed inset-0 z-100 flex items-center justify-center bg-black/70 p-3 backdrop-blur-sm sm:p-5"
+    >
+      {/* Modal: centered, full width on mobile, 448px (max-w-md) from sm screens.
+          Fades and scales in from the center in 0.4s */}
+      <motion.form
+        onSubmit={submit}
+        noValidate
+        initial={{ opacity: 0, scale: 0.95, y: 20 }}
+        animate={{ opacity: 1, scale: 1, y: 0 }}
+        exit={{ opacity: 0, scale: 0.95, y: 20 }}
+        transition={{ duration: 0.4, ease: [0.22, 1, 0.36, 1] }}
+        onClick={(e) => e.stopPropagation()}
+        className="flex max-h-full w-full max-w-full flex-col overflow-hidden rounded-2xl border border-[#272D39] bg-[#10131A] text-white shadow-2xl sm:max-w-md"
+      >
+        {/* Header */}
+        <div className="flex shrink-0 items-start justify-between gap-3 p-3.5 pb-2 sm:p-4 sm:pb-2 lg:p-5 lg:pb-2">
+          <div className="flex min-w-0 items-center gap-2.5">
+            <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-linear-to-br from-[#6C63FF] to-[#4DA3FF] sm:h-10 sm:w-10">
+              <SlidersHorizontal className="h-4 w-4 text-white sm:h-5 sm:w-5" />
+            </span>
+            <h2 className="truncate text-sm font-bold text-white sm:text-base">Filter</h2>
+          </div>
+          <button
+            type="button"
+            onClick={onClose}
+            aria-label="Close"
+            className="shrink-0 cursor-pointer rounded-lg p-1.5 text-slate-300 hover:bg-white/5 hover:text-white"
+          >
+            <X className="h-4 w-4" />
+          </button>
+        </div>
+
+        {/* Scrollable body (scrollbar hidden) */}
+        <div className={`mt-2 min-h-0 flex-1 overflow-y-auto overscroll-contain px-3.5 text-white sm:px-4 lg:px-5 ${noScrollbar}`}>
+          <div className="rounded-xl border border-[#272D39] p-3 sm:p-3.5 lg:p-4">
+            {/* Vehicle Type + All Tower (stacked on mobile, side by side from sm) */}
+            <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+              <Field label="Vehicle Type">
+                <IconSelect icon={Car} {...bind('vehicleType')} options={vehicleTypes} />
+              </Field>
+
+              <Field label="All Tower">
+                <IconSelect icon={Building2} {...bind('tower')} options={towers} />
+              </Field>
+
+              <Field label="Status">
+                <IconSelect icon={CircleCheck} {...bind('status')} options={STATUSES} />
+              </Field>
+
+              <Field label="Parking">
+                <IconSelect icon={ParkingSquare} {...bind('parking')} options={PARKING_OPTIONS} />
+              </Field>
+            </div>
+          </div>
+          <div className="h-3" />
+        </div>
+
+        {/* Footer (buttons stay fixed at the bottom) */}
+        <div className="flex shrink-0 flex-col-reverse items-stretch justify-end gap-2 border-t border-[#272D39] p-3.5 sm:flex-row sm:items-center sm:p-4 lg:p-5">
+          <button
+            type="button"
+            onClick={reset}
+            className="flex cursor-pointer items-center justify-center gap-1.5 rounded-md border border-[#272D39] px-3.5 py-2 text-[11px] font-semibold text-white hover:bg-white/5 sm:py-1.5 sm:text-xs"
+          >
+            <RotateCcw className="h-3 w-3" /> Reset Filters
+          </button>
+          <button
+            type="submit"
+            className="flex cursor-pointer items-center justify-center gap-1.5 rounded-md bg-linear-to-r from-[#6C63FF] to-[#4DA3FF] px-4 py-2 text-[11px] font-semibold text-white hover:opacity-90 sm:py-1.5 sm:text-xs"
+          >
+            <Check className="h-3 w-3" /> Apply Filters
+          </button>
+        </div>
+      </motion.form>
+    </motion.div>,
+    document.body,
+  )
+}

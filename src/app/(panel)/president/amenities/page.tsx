@@ -380,13 +380,7 @@ export default function AmenitiesManagementPage() {
         </motion.div>
 
         <motion.div variants={item} className="flex flex-wrap items-center gap-2">
-          <button
-            type="button"
-            onClick={() => setActiveTab("Calendar")}
-            className="flex cursor-pointer items-center justify-center gap-2 rounded-lg border border-[#272D39] px-4 py-2.5 text-xs text-slate-300 transition-colors hover:bg-white/5 active:scale-95"
-          >
-            <CalendarDays className="h-3.5 w-3.5" /> View Calendar
-          </button>
+          {/* CHANGED: Add Amenity button first, then View Calendar */}
           {/* Open the add amenity form */}
           <button
             type="button"
@@ -394,6 +388,13 @@ export default function AmenitiesManagementPage() {
             className="flex cursor-pointer items-center justify-center gap-2 rounded-lg bg-linear-to-r from-[#6C63FF] to-[#4DA3FF] px-4 py-2.5 text-xs font-semibold text-white transition hover:opacity-90 active:scale-95"
           >
             <Plus className="h-3.5 w-3.5" /> Add Amenity
+          </button>
+          <button
+            type="button"
+            onClick={() => setActiveTab("Calendar")}
+            className="flex cursor-pointer items-center justify-center gap-2 rounded-lg border border-[#272D39] px-4 py-2.5 text-xs text-slate-300 transition-colors hover:bg-white/5 active:scale-95"
+          >
+            <CalendarDays className="h-3.5 w-3.5" /> View Calendar
           </button>
         </motion.div>
       </motion.div>
