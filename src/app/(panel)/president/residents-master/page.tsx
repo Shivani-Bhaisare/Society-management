@@ -248,7 +248,6 @@ const field =
 const menuItems = [
   { label: "View Profile", icon: User, danger: false },
   { label: "Edit Resident", icon: Pencil, danger: false },
-  { label: "View Parking", icon: Car, danger: false },
   { label: "View Payment", icon: CreditCard, danger: false },
   { label: "Move Out", icon: DoorOpen, danger: false },
   { label: "Archive", icon: Archive, danger: true },
