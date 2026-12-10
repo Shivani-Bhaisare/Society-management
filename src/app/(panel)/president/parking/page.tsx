@@ -30,6 +30,16 @@ import ViewParkingSlotModal from "@/Components/ViewParkingSlotModal";
 import EditSlotParkingModal, {
   type SlotParkingEditData,
 } from "@/Components/EditSlotParkingModal";
+// ADDED: import the Edit Allocated Parking modal (change the path to where you saved the file)
+import EditAllocatedParkingModal, {
+  type AllocatedParkingEditData,
+} from "@/Components/EditAllocatedParkingModal";
+// ADDED: import the Allocate Parking drawer (change the path to where you saved the file)
+import AllocateParkingModal from "@/Components/AllocateParkingModal";
+// ADDED: import the Allocation History table (change the path to where you saved the file)
+import AllocationHistoryTable from "@/Components/AllocationHistoryTable";
+// ADDED: import the Occupancy Overview grid (change the path to where you saved the file)
+import OccupancyOverview from "@/Components/OccupancyOverview";
 
 /* ---------- Animation (same as vehicle management / billing) ---------- */
 
@@ -283,6 +293,10 @@ export default function ParkingManagementPage() {
   const [viewOpen, setViewOpen] = useState(false);
   // ADDED: holds the slot being edited (null = Edit Slot Parking modal closed)
   const [editSlot, setEditSlot] = useState<SlotParkingEditData | null>(null);
+  // ADDED: holds the allocation being edited (null = Edit Allocated Parking modal closed)
+  const [editAlloc, setEditAlloc] = useState<AllocatedParkingEditData | null>(null);
+  // ADDED: controls the Allocate Parking drawer (open / close)
+  const [allocateOpen, setAllocateOpen] = useState(false);
   // Parking slot rows (kept in state so Release Slot can update the row)
   const [slots, setSlots] = useState<ParkingSlot[]>(initialSlots);
   // Open action menu (fixed position so the table scroll area never clips it)
@@ -372,7 +386,22 @@ export default function ParkingManagementPage() {
         });
       }
     }
-    // "allocation" can open its modal here later
+    // ADDED: "Edit Allocation" opens the Edit Allocated Parking modal for this row
+    if (key === "allocation") {
+      const row = slots.find((s) => s.id === id);
+      if (row) {
+        setEditAlloc({
+          slotId: row.slotId,
+          flat: row.flat === "--" ? "" : row.flat,
+          // Remove the "(Owner)" / "(Tenant)" part from the name
+          resident:
+            row.assigned === "--" ? "" : row.assigned.replace(/\s*\(.*\)$/, ""),
+          vehicle: row.vehicle === "--" ? "" : row.vehicle,
+          allocatedDate: "",
+          remarks: "",
+        });
+      }
+    }
     setMenu(null);
   };
 
@@ -401,15 +430,32 @@ export default function ParkingManagementPage() {
           variants={item}
           className="flex flex-wrap items-center gap-2"
         >
-          {/* ADDED: onClick opens the Add Parking Slot drawer */}
+          {/* ADDED: onClick opens the Add Parking Slot drawer ("View Parcel Records" on the Allocate History tab) */}
           <button
             type="button"
             className={gradientBtn}
-            onClick={() => setAddOpen(true)}
+            onClick={() =>
+              tab === "Allocate History"
+                ? console.log("view parcel records") // TODO: open parcel records here
+                : setAddOpen(true)
+            }
           >
-            <Plus className="h-3.5 w-3.5" /> Add Parking Slot
+            {tab === "Allocate History" ? (
+              <>
+                <Eye className="h-3.5 w-3.5" /> View Parcel Records
+              </>
+            ) : (
+              <>
+                <Plus className="h-3.5 w-3.5" /> Add Parking Slot
+              </>
+            )}
           </button>
-          <button type="button" className={outlineBtn}>
+          {/* ADDED: onClick opens the Allocate Parking drawer */}
+          <button
+            type="button"
+            className={outlineBtn}
+            onClick={() => setAllocateOpen(true)}
+          >
             <Settings2 className="h-3.5 w-3.5" /> Allocate Parking
           </button>
           <button type="button" className={outlineBtn}>
@@ -460,8 +506,20 @@ export default function ParkingManagementPage() {
         className="flex min-w-0 flex-col gap-3"
       >
         <SectionTitle
-          title="All Parking Slots"
-          sub="View, allocate, and manage registered parking spaces across your society."
+          // ADDED: title changes to "Allocation History" on that tab
+          title={
+            tab === "Allocate History"
+              ? "Allocation History"
+              : tab === "Occupancy Overview" // ADDED: title for the Occupancy Overview tab
+                ? "Occupancy Overview"
+                : "All Parking Slots"
+          }
+          // ADDED: sub text for the Occupancy Overview tab
+          sub={
+            tab === "Occupancy Overview"
+              ? "250 Slots in View · Click a cell to open"
+              : "View, allocate, and manage registered parking spaces across your society."
+          }
           right={
             // Tabs (scroll sideways on very small screens)
             <div className="flex items-center gap-4 overflow-x-auto text-[10px] font-medium [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
@@ -483,6 +541,16 @@ export default function ParkingManagementPage() {
           }
         />
 
+        {/* ADDED: "Allocate History" tab shows its own table, other tabs show the parking slots */}
+        {tab === "Allocate History" ? (
+          <AllocationHistoryTable />
+        ) : (
+        <>
+        {/* ADDED: "Occupancy Overview" tab shows the slot grid in place of the search bar */}
+        {tab === "Occupancy Overview" ? (
+          <OccupancyOverview />
+        ) : (
+        <>
         {/* Search + filters */}
         <div className="grid grid-cols-1 gap-2 rounded-xl border border-[#272D39] bg-[#10131A] p-3 min-[480px]:grid-cols-[1fr_auto]">
           <div className="relative">
@@ -504,10 +572,13 @@ export default function ParkingManagementPage() {
             <SlidersHorizontal className="h-3.5 w-3.5" /> Filters
           </button>
         </div>
+        </>
+        )}
 
         {/* Parking slots table (scrolls sideways on small screens) */}
         <div className={`${CARD} p-4`}>
-          {tab === "Parking Slots" ? (
+          {/* ADDED: the slots table also shows on the Occupancy Overview tab */}
+          {tab === "Parking Slots" || tab === "Occupancy Overview" ? (
             <div className="overflow-x-auto">
               <table className="w-full min-w-300 text-left text-[11px]">
                 <thead className="text-slate-400">
@@ -666,6 +737,8 @@ export default function ParkingManagementPage() {
             </div>
           </div>
         </div>
+        </>
+        )}
       </motion.section>
 
       {/* Action dropdown (fixed, outside the scroll area) */}
@@ -720,6 +793,20 @@ export default function ParkingManagementPage() {
         slot={editSlot}
         onClose={() => setEditSlot(null)}
         onSave={(data) => console.log(data)}
+      />
+
+      {/* ADDED: Edit Allocated Parking modal (opens from the "Edit Allocation" menu item) */}
+      <EditAllocatedParkingModal
+        allocation={editAlloc}
+        onClose={() => setEditAlloc(null)}
+        onSave={(data) => console.log(data)}
+      />
+
+      {/* ADDED: Allocate Parking drawer (opens from the "Allocate Parking" button) */}
+      <AllocateParkingModal
+        open={allocateOpen}
+        onClose={() => setAllocateOpen(false)}
+        onSave={(d) => console.log(d)}
       />
     </div>
   );
