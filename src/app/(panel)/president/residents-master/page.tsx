@@ -1,4 +1,3 @@
-// File: ResidentsPage.tsx
 "use client";
 
 import { useEffect, useMemo, useState } from "react";
@@ -48,6 +47,11 @@ const item: Variants = {
     transition: { duration: 0.7, ease: EASE },
   },
 };
+
+/* ---------- Pagination ---------- */
+
+const PAGE_SIZE = 10; // 10 residents per page, the 11th goes to the next page
+const MAX_PAGE_BUTTONS = 10; // at most 10 page number buttons at a time
 
 /* ---------- Types ---------- */
 
@@ -162,29 +166,101 @@ const residents: Resident[] = [
 // Parking slots by resident id (sample data, replace with API data later)
 const parkingByResident: Record<number, ParkingSlot[]> = {
   1: [
-    { slot: "P- 001", parkingType: "Four Wheeler", area: "Basement 1", vehicle: "MP-04-SG-4486" },
-    { slot: "P- 002", parkingType: "Two Wheeler", area: "Basement 1", vehicle: "MP-04-AB-1234" },
+    {
+      slot: "P- 001",
+      parkingType: "Four Wheeler",
+      area: "Basement 1",
+      vehicle: "MP-04-SG-4486",
+    },
+    {
+      slot: "P- 002",
+      parkingType: "Two Wheeler",
+      area: "Basement 1",
+      vehicle: "MP-04-AB-1234",
+    },
   ],
   2: [
-    { slot: "P- 003", parkingType: "Four Wheeler", area: "Basement 2", vehicle: "MP-04-SG-4486" },
+    {
+      slot: "P- 003",
+      parkingType: "Four Wheeler",
+      area: "Basement 2",
+      vehicle: "MP-04-SG-4486",
+    },
   ],
   4: [
-    { slot: "P- 005", parkingType: "Four Wheeler", area: "Basement 1", vehicle: "MP-04-CD-5678" },
+    {
+      slot: "P- 005",
+      parkingType: "Four Wheeler",
+      area: "Basement 1",
+      vehicle: "MP-04-CD-5678",
+    },
   ],
   5: [
-    { slot: "P- 006", parkingType: "Four Wheeler", area: "Basement 2", vehicle: "MP-04-EF-9012" },
-    { slot: "P- 007", parkingType: "Two Wheeler", area: "Basement 2", vehicle: "MP-04-GH-3456" },
+    {
+      slot: "P- 006",
+      parkingType: "Four Wheeler",
+      area: "Basement 2",
+      vehicle: "MP-04-EF-9012",
+    },
+    {
+      slot: "P- 007",
+      parkingType: "Two Wheeler",
+      area: "Basement 2",
+      vehicle: "MP-04-GH-3456",
+    },
   ],
 };
 
 // Stat cards (same card design as the dashboard)
 const stats = [
-  { label: "Total Residents", value: "2,469", sub: "+25 This Month", subC: "text-emerald-400", icon: Users, c: "#6C63FF" },
-  { label: "Owners", value: "1,469", sub: "60.1% Of Residents", subC: "text-emerald-400", icon: Home, c: "#3B82F6" },
-  { label: "Tenants", value: "869", sub: "40.5% Of Residents", subC: "text-emerald-400", icon: KeyRound, c: "#00C2B8" },
-  { label: "Active Residents", value: "1,869", sub: "95.5% Active", subC: "text-emerald-400", icon: UserCheck, c: "#10B981" },
-  { label: "Pending Verify", value: "469", sub: "Needs Attention", subC: "text-orange-400", icon: Clock, c: "#F59E0B" },
-  { label: "Moved Out", value: "69", sub: "This Month", subC: "text-slate-400", icon: LogOut, c: "#94A3B8" },
+  {
+    label: "Total Residents",
+    value: "2,469",
+    sub: "+25 This Month",
+    subC: "text-emerald-400",
+    icon: Users,
+    c: "#6C63FF",
+  },
+  {
+    label: "Owners",
+    value: "1,469",
+    sub: "60.1% Of Residents",
+    subC: "text-emerald-400",
+    icon: Home,
+    c: "#3B82F6",
+  },
+  {
+    label: "Tenants",
+    value: "869",
+    sub: "40.5% Of Residents",
+    subC: "text-emerald-400",
+    icon: KeyRound,
+    c: "#00C2B8",
+  },
+  {
+    label: "Active Residents",
+    value: "1,869",
+    sub: "95.5% Active",
+    subC: "text-emerald-400",
+    icon: UserCheck,
+    c: "#10B981",
+  },
+  {
+    label: "Pending Verify",
+    value: "469",
+    sub: "Needs Attention",
+    subC: "text-orange-400",
+    icon: Clock,
+    c: "#F59E0B",
+  },
+  {
+    label: "Moved Out",
+    value: "69",
+    sub: "This Month",
+    subC: "text-slate-400",
+    icon: LogOut,
+    c: "#94A3B8",
+  },
 ];
 
 // Data health bars (label, value, color)
@@ -198,7 +274,11 @@ const dataHealth = [
 const recentActivity = [
   { name: "Priya Sharma", text: "Update Mobile Number", time: "5 min Ago" },
   { name: "Aarav Mehta", text: "Added New Vehicle", time: "5 min Ago" },
-  { name: "Neha Kapoor", text: "Resident Verification Completed", time: "5 min Ago" },
+  {
+    name: "Neha Kapoor",
+    text: "Resident Verification Completed",
+    time: "5 min Ago",
+  },
   { name: "Rohan Verma", text: "Moved Into Tower C", time: "1 Hour Ago" },
 ];
 
@@ -437,6 +517,32 @@ export default function ResidentsPage() {
     );
   }, [query]);
 
+  // Total pages from the data: 10 rows fill one page, the rest moves to the next page
+  const totalPages = Math.max(1, Math.ceil(list.length / PAGE_SIZE));
+
+  // Keep the current page valid when the list gets shorter (search / API refresh)
+  useEffect(() => {
+    if (page > totalPages) setPage(totalPages);
+  }, [page, totalPages]);
+
+  // Only the 10 rows of the current page
+  const pageRows = list.slice((page - 1) * PAGE_SIZE, page * PAGE_SIZE);
+
+  // Page number buttons: at most 10 at a time, moving with the current page
+  const firstBtn = Math.max(
+    1,
+    Math.min(page - Math.floor(MAX_PAGE_BUTTONS / 2), totalPages - MAX_PAGE_BUTTONS + 1),
+  );
+  const lastBtn = Math.min(totalPages, firstBtn + MAX_PAGE_BUTTONS - 1);
+  const pages = Array.from(
+    { length: lastBtn - firstBtn + 1 },
+    (_, i) => firstBtn + i,
+  );
+
+  // "Showing X-Y of Z" numbers
+  const start = list.length ? (page - 1) * PAGE_SIZE + 1 : 0;
+  const end = Math.min(page * PAGE_SIZE, list.length);
+
   // Resident selected for the Parking modal
   const parkingResident = residents.find((r) => r.id === parkingId) ?? null;
 
@@ -469,8 +575,6 @@ export default function ResidentsPage() {
     if (label === "View Parking" && menu) setParkingId(menu.id);
     setMenu(null);
   };
-
-  const pages = [1, 2, 3, 4, 5];
 
   return (
     <div className="mx-auto flex w-full max-w-350 flex-col gap-4">
@@ -560,7 +664,10 @@ export default function ResidentsPage() {
           <Search className="pointer-events-none absolute left-3 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-slate-500" />
           <input
             value={query}
-            onChange={(e) => setQuery(e.target.value)}
+            onChange={(e) => {
+              setQuery(e.target.value);
+              setPage(1); // new search starts from page 1
+            }}
             placeholder="Search by Name, Flat Number, Phone, Email, Resident ID..."
             className={`${field} pl-9`}
           />
@@ -600,7 +707,7 @@ export default function ResidentsPage() {
               </thead>
 
               <tbody>
-                {list.map((r, i) => (
+                {pageRows.map((r, i) => (
                   <tr key={r.id} className="hover:bg-white/2">
                     {/* Resident */}
                     <td className={td}>
@@ -666,9 +773,7 @@ export default function ResidentsPage() {
                     </td>
 
                     {/* Last activity */}
-                    <td className={`${td} text-slate-400`}>
-                      {r.lastActivity}
-                    </td>
+                    <td className={`${td} text-slate-400`}>{r.lastActivity}</td>
 
                     {/* Actions */}
                     <td className={`${td} text-center`}>
@@ -698,15 +803,18 @@ export default function ResidentsPage() {
             </table>
           </div>
 
-          {/* Pagination */}
+          {/* Pagination: 10 rows per page, pages grow with the data */}
           <div className="mt-4 flex flex-col items-center justify-between gap-3 text-[11px] text-slate-400 sm:flex-row">
-            <span>Showing 1-{list.length} of 1,842 residents</span>
-            <div className="flex items-center gap-1">
+            <span>
+              Showing {start}-{end} of {list.length} residents
+            </span>
+            <div className="flex flex-wrap items-center justify-center gap-1">
               <button
                 type="button"
                 onClick={() => setPage((p) => Math.max(1, p - 1))}
+                disabled={page === 1}
                 aria-label="Previous page"
-                className="flex h-7 w-7 cursor-pointer items-center justify-center rounded-md border border-[#272D39] hover:bg-white/5"
+                className="flex h-7 w-7 cursor-pointer items-center justify-center rounded-md border border-[#272D39] hover:bg-white/5 disabled:cursor-not-allowed disabled:opacity-40"
               >
                 <ChevronLeft className="h-3.5 w-3.5" />
               </button>
@@ -716,7 +824,7 @@ export default function ResidentsPage() {
                   key={p}
                   type="button"
                   onClick={() => setPage(p)}
-                  className={`h-7 w-7 cursor-pointer rounded-md border text-[11px] ${
+                  className={`h-7 min-w-7 cursor-pointer rounded-md border px-1.5 text-[11px] ${
                     p === page
                       ? "border-transparent bg-linear-to-br from-[#6C63FF] to-[#4DA3FF] font-semibold text-white"
                       : "border-[#272D39] hover:bg-white/5"
@@ -726,25 +834,12 @@ export default function ResidentsPage() {
                 </button>
               ))}
 
-              <span className="px-1 text-slate-500">..</span>
-
               <button
                 type="button"
-                onClick={() => setPage(74)}
-                className={`h-7 min-w-7 cursor-pointer rounded-md border px-1.5 text-[11px] ${
-                  page === 74
-                    ? "border-transparent bg-linear-to-br from-[#6C63FF] to-[#4DA3FF] font-semibold text-white"
-                    : "border-[#272D39] hover:bg-white/5"
-                }`}
-              >
-                74
-              </button>
-
-              <button
-                type="button"
-                onClick={() => setPage((p) => Math.min(74, p + 1))}
+                onClick={() => setPage((p) => Math.min(totalPages, p + 1))}
+                disabled={page === totalPages}
                 aria-label="Next page"
-                className="flex h-7 w-7 cursor-pointer items-center justify-center rounded-md border border-[#272D39] hover:bg-white/5"
+                className="flex h-7 w-7 cursor-pointer items-center justify-center rounded-md border border-[#272D39] hover:bg-white/5 disabled:cursor-not-allowed disabled:opacity-40"
               >
                 <ChevronRight className="h-3.5 w-3.5" />
               </button>

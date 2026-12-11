@@ -23,6 +23,8 @@ import {
 import ViewVisitorDetailsModal, {
   type ViewableVisitor,
 } from "@/Components/ViewVisitorDetailsModal";
+// ADDED: import the Filter Visitor & Security modal (change the path to where you saved the file)
+import FilterVisitorSecurityModal from "@/Components/FilterVisitorSecurityModal";
 
 /* ---------- Animation (same as accounting page) ---------- */
 
@@ -43,6 +45,13 @@ const item: Variants = {
     transition: { duration: 0.7, ease: EASE },
   },
 };
+
+/* ---------- Pagination ---------- */
+
+// ADDED: 10 visitors per page, the 11th goes to the next page
+const PAGE_SIZE = 10;
+// ADDED: at most 10 page number buttons at a time
+const MAX_PAGE_BUTTONS = 10;
 
 /* ---------- Types ---------- */
 
@@ -249,6 +258,10 @@ function SectionTitle({
 
 export default function VisitorsSecurityPage() {
   const [query, setQuery] = useState("");
+  // ADDED: current page of the visitor records table
+  const [page, setPage] = useState(1);
+  // ADDED: controls the Filter Visitor & Security modal (open / close)
+  const [filterOpen, setFilterOpen] = useState(false);
   // Open action menu (fixed position so the table scroll area never clips it)
   const [menu, setMenu] = useState<{
     key: string;
@@ -269,6 +282,35 @@ export default function VisitorsSecurityPage() {
       ),
     );
   }, [query]);
+
+  // ADDED: total pages from the data: 10 rows fill one page, the rest moves to the next page
+  const totalPages = Math.max(1, Math.ceil(list.length / PAGE_SIZE));
+
+  // ADDED: keep the current page valid when the list gets shorter (search / API refresh)
+  useEffect(() => {
+    if (page > totalPages) setPage(totalPages);
+  }, [page, totalPages]);
+
+  // ADDED: only the 10 rows of the current page
+  const pageRows = list.slice((page - 1) * PAGE_SIZE, page * PAGE_SIZE);
+
+  // ADDED: page number buttons: at most 10 at a time, moving with the current page
+  const firstBtn = Math.max(
+    1,
+    Math.min(
+      page - Math.floor(MAX_PAGE_BUTTONS / 2),
+      totalPages - MAX_PAGE_BUTTONS + 1,
+    ),
+  );
+  const lastBtn = Math.min(totalPages, firstBtn + MAX_PAGE_BUTTONS - 1);
+  const pages = Array.from(
+    { length: lastBtn - firstBtn + 1 },
+    (_, i) => firstBtn + i,
+  );
+
+  // ADDED: "Showing X-Y of Z" numbers
+  const start = list.length ? (page - 1) * PAGE_SIZE + 1 : 0;
+  const end = Math.min(page * PAGE_SIZE, list.length);
 
   // Close the action menu on outside click, scroll or resize
   useEffect(() => {
@@ -530,12 +572,21 @@ export default function VisitorsSecurityPage() {
             <Search className="pointer-events-none absolute left-3 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-slate-500" />
             <input
               value={query}
-              onChange={(e) => setQuery(e.target.value)}
+              // CHANGED: a new search starts from page 1
+              onChange={(e) => {
+                setQuery(e.target.value);
+                setPage(1);
+              }}
               placeholder="Search by: Visitor, Flat, Gate, Status..."
               className={`${field} pl-9`}
             />
           </div>
-          <button type="button" className={outlineBtn}>
+          {/* ADDED: onClick opens the Filter Visitor & Security modal */}
+          <button
+            type="button"
+            className={outlineBtn}
+            onClick={() => setFilterOpen(true)}
+          >
             <SlidersHorizontal className="h-3.5 w-3.5" /> Filters
           </button>
         </div>
@@ -557,7 +608,8 @@ export default function VisitorsSecurityPage() {
                 </tr>
               </thead>
               <tbody>
-                {list.map((r, i) => (
+                {/* CHANGED: only the 10 rows of the current page */}
+                {pageRows.map((r, i) => (
                   <tr key={r.id} className="hover:bg-white/2">
                     <td className={`${td} font-medium`}>{r.visitorId}</td>
                     <td className={td}>
@@ -606,36 +658,45 @@ export default function VisitorsSecurityPage() {
             </table>
           </div>
 
-          {/* Pagination */}
-          <div className="mt-4 flex flex-col gap-3 text-[11px] text-slate-400 sm:flex-row sm:items-center sm:justify-between">
-            <span>Showing 1-{list.length} of 1,842 visitors</span>
-            <div className="flex items-center gap-1">
+          {/* CHANGED: Pagination: 10 rows per page, pages grow with the data */}
+          <div className="mt-4 flex flex-col items-center justify-between gap-3 text-[11px] text-slate-400 sm:flex-row">
+            <span>
+              Showing {start}-{end} of {list.length} visitors
+            </span>
+            <div className="flex flex-wrap items-center justify-center gap-1">
               <button
                 type="button"
+                onClick={() => setPage((p) => Math.max(1, p - 1))}
+                disabled={page === 1}
                 aria-label="Previous page"
-                className="flex h-6 w-6 cursor-pointer items-center justify-center rounded-md border border-[#272D39] hover:bg-white/5"
+                className="flex h-7 w-7 cursor-pointer items-center justify-center rounded-md border border-[#272D39] hover:bg-white/5 disabled:cursor-not-allowed disabled:opacity-40"
               >
-                <ChevronLeft className="h-3 w-3" />
+                <ChevronLeft className="h-3.5 w-3.5" />
               </button>
-              {["1", "2", "3", "4", "5", "...", "74"].map((p, i) => (
+
+              {pages.map((p) => (
                 <button
-                  key={`${p}-${i}`}
+                  key={p}
                   type="button"
-                  className={`flex h-6 min-w-6 cursor-pointer items-center justify-center rounded-md border px-1.5 ${
-                    p === "1"
-                      ? "border-blue-600 bg-blue-600 text-white"
+                  onClick={() => setPage(p)}
+                  className={`h-7 min-w-7 cursor-pointer rounded-md border px-1.5 text-[11px] ${
+                    p === page
+                      ? "border-transparent bg-linear-to-br from-[#6C63FF] to-[#4DA3FF] font-semibold text-white"
                       : "border-[#272D39] hover:bg-white/5"
                   }`}
                 >
                   {p}
                 </button>
               ))}
+
               <button
                 type="button"
+                onClick={() => setPage((p) => Math.min(totalPages, p + 1))}
+                disabled={page === totalPages}
                 aria-label="Next page"
-                className="flex h-6 w-6 cursor-pointer items-center justify-center rounded-md border border-[#272D39] hover:bg-white/5"
+                className="flex h-7 w-7 cursor-pointer items-center justify-center rounded-md border border-[#272D39] hover:bg-white/5 disabled:cursor-not-allowed disabled:opacity-40"
               >
-                <ChevronRight className="h-3 w-3" />
+                <ChevronRight className="h-3.5 w-3.5" />
               </button>
             </div>
           </div>
@@ -765,6 +826,13 @@ export default function VisitorsSecurityPage() {
       <ViewVisitorDetailsModal
         visitor={viewVisitor}
         onClose={() => setViewVisitor(null)}
+      />
+
+      {/* ADDED: Filter Visitor & Security modal (opens when filterOpen is true) */}
+      <FilterVisitorSecurityModal
+        open={filterOpen}
+        onClose={() => setFilterOpen(false)}
+        onApply={(f) => console.log(f)}
       />
     </div>
   );

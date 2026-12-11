@@ -1,7 +1,7 @@
 "use client";
 
-import { useEffect, useMemo, useState, type ReactNode } from "react";
-import { motion, type Variants } from "framer-motion";
+import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { AnimatePresence, motion, type Variants } from "framer-motion";
 import {
   Users,
   ClipboardList,
@@ -18,6 +18,8 @@ import {
   ChevronDown,
   ChevronLeft,
   ChevronRight,
+  CalendarDays,
+  X,
 } from "lucide-react";
 // ADDED: Assign Cleaning Task modal (keep this file next to page.tsx)
 import AddAssignCleaningTaskModal from "@/Components/AddAssignCleaningTaskModal";
@@ -62,6 +64,13 @@ const item: Variants = {
     transition: { duration: 0.7, ease: EASE },
   },
 };
+
+/* ---------- Pagination ---------- */
+
+// ADDED: 10 rows per page, the 11th goes to the next page
+const PAGE_SIZE = 10;
+// ADDED: at most 10 page number buttons at a time
+const MAX_PAGE_BUTTONS = 10;
 
 /* ---------- Types ---------- */
 
@@ -128,8 +137,6 @@ const TABS = [
 
 // Status dropdown options
 const STATUS_OPTIONS = ["All Status", "Completed", "In Progress", "Assigned", "Pending"];
-// ADDED: status dropdown options for the attendance tab
-const ATTENDANCE_STATUS_OPTIONS = ["All Status", "Present", "Not Marked", "On Leave"];
 
 // Table columns (label + text alignment)
 const COLUMNS: { label: string; center?: boolean }[] = [
@@ -177,6 +184,24 @@ const ATTENDANCE_STYLES: Record<AttendanceStatus, { text: string; dot: string }>
   "Not Marked": { text: "text-slate-500", dot: "bg-slate-400" },
   "On Leave": { text: "text-red-600", dot: "bg-red-500" },
 };
+
+// ADDED: "2026-10-28" (calendar value) -> "28-Oct-2026" (same format as the table)
+const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+const toTableDate = (iso: string) => {
+  if (!iso) return "";
+  const [y, m, d] = iso.split("-");
+  return `${d}-${MONTHS[Number(m) - 1]}-${y}`;
+};
+
+// ADDED: helpers for the custom calendar
+const MONTH_NAMES = [
+  "January", "February", "March", "April", "May", "June",
+  "July", "August", "September", "October", "November", "December",
+];
+const WEEK_DAYS = ["Su", "Mo", "Tu", "We", "Th", "Fr", "Sa"];
+const pad = (n: number) => String(n).padStart(2, "0");
+// (year, month 0-11, day) -> "YYYY-MM-DD"
+const toISO = (y: number, m: number, d: number) => `${y}-${pad(m + 1)}-${pad(d)}`;
 
 /* ---------- Shared styles (same as Digital Voting page) ---------- */
 
@@ -252,6 +277,204 @@ function FilterSelect({
   );
 }
 
+// CHANGED: Date button with a custom dark calendar popup (used on the attendance tab)
+// value is "YYYY-MM-DD" ("" = no date selected)
+function DateFilter({
+  value,
+  onChange,
+}: {
+  value: string;
+  onChange: (v: string) => void;
+}) {
+  const [open, setOpen] = useState(false);
+  const wrapRef = useRef<HTMLDivElement>(null);
+
+  // Today's date (used for the "Today" ring and button)
+  const today = new Date();
+  const todayISO = toISO(today.getFullYear(), today.getMonth(), today.getDate());
+
+  // Month shown in the calendar (year + month 0-11)
+  const [view, setView] = useState({ y: today.getFullYear(), m: today.getMonth() });
+
+  // Close the calendar on outside click or Esc
+  useEffect(() => {
+    if (!open) return;
+    const onDown = (e: PointerEvent) => {
+      if (wrapRef.current && !wrapRef.current.contains(e.target as Node)) setOpen(false);
+    };
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === "Escape") setOpen(false);
+    };
+    document.addEventListener("pointerdown", onDown);
+    document.addEventListener("keydown", onKey);
+    return () => {
+      document.removeEventListener("pointerdown", onDown);
+      document.removeEventListener("keydown", onKey);
+    };
+  }, [open]);
+
+  // Open / close the calendar; on open, jump to the selected month (or this month)
+  const toggle = () => {
+    if (!open) {
+      if (value) {
+        const [y, m] = value.split("-").map(Number);
+        setView({ y, m: m - 1 });
+      } else {
+        setView({ y: today.getFullYear(), m: today.getMonth() });
+      }
+    }
+    setOpen((o) => !o);
+  };
+
+  // Go to the previous (-1) or next (+1) month
+  const moveMonth = (step: number) =>
+    setView(({ y, m }) => {
+      const d = new Date(y, m + step, 1);
+      return { y: d.getFullYear(), m: d.getMonth() };
+    });
+
+  // Pick a day, then close the calendar
+  const pick = (iso: string) => {
+    onChange(iso);
+    setOpen(false);
+  };
+
+  // Calendar cells: empty slots before day 1, then 1..last day of the month
+  const firstDay = new Date(view.y, view.m, 1).getDay();
+  const daysInMonth = new Date(view.y, view.m + 1, 0).getDate();
+  const cells: (number | null)[] = [
+    ...Array.from({ length: firstDay }, () => null),
+    ...Array.from({ length: daysInMonth }, (_, i) => i + 1),
+  ];
+
+  return (
+    <div ref={wrapRef} className="relative">
+      {/* Date button: the whole button (icon + date text) opens the calendar */}
+      <button
+        type="button"
+        onClick={toggle}
+        aria-label="Select date"
+        aria-expanded={open}
+        aria-haspopup="dialog"
+        className={`flex w-full min-w-36 cursor-pointer items-center justify-center gap-2 rounded-lg border py-2 text-xs transition-colors hover:bg-white/5 ${
+          open ? "border-[#A29CFF]/60" : "border-[#272D39]"
+        } ${value ? "pl-4 pr-8 text-slate-200" : "px-4 text-slate-400"}`}
+      >
+        <CalendarDays className="h-3.5 w-3.5" />
+        {value ? toTableDate(value) : "Date"}
+      </button>
+
+      {/* Clear button (only when a date is selected) */}
+      {value && (
+        <button
+          type="button"
+          onClick={() => onChange("")}
+          aria-label="Clear date"
+          className="absolute right-2 top-1/2 flex h-5 w-5 -translate-y-1/2 cursor-pointer items-center justify-center rounded text-slate-400 hover:bg-white/5 hover:text-white"
+        >
+          <X className="h-3 w-3" />
+        </button>
+      )}
+
+      {/* Calendar popup */}
+      <AnimatePresence>
+        {open && (
+          <motion.div
+            role="dialog"
+            aria-label="Choose a date"
+            initial={{ opacity: 0, y: -6, scale: 0.97 }}
+            animate={{ opacity: 1, y: 0, scale: 1 }}
+            exit={{ opacity: 0, y: -6, scale: 0.97 }}
+            transition={{ duration: 0.2, ease: EASE }}
+            className="absolute right-0 top-full z-50 mt-2 w-64 origin-top-right rounded-xl border border-[#272D39] bg-[#161A23] p-3 shadow-2xl"
+          >
+            {/* Header: previous month / month name / next month */}
+            <div className="mb-3 flex items-center justify-between">
+              <button
+                type="button"
+                onClick={() => moveMonth(-1)}
+                aria-label="Previous month"
+                className="flex h-7 w-7 cursor-pointer items-center justify-center rounded-md border border-[#272D39] text-slate-300 hover:bg-white/5 hover:text-white"
+              >
+                <ChevronLeft className="h-3.5 w-3.5" />
+              </button>
+              <span className="text-xs font-semibold text-white">
+                {MONTH_NAMES[view.m]} {view.y}
+              </span>
+              <button
+                type="button"
+                onClick={() => moveMonth(1)}
+                aria-label="Next month"
+                className="flex h-7 w-7 cursor-pointer items-center justify-center rounded-md border border-[#272D39] text-slate-300 hover:bg-white/5 hover:text-white"
+              >
+                <ChevronRight className="h-3.5 w-3.5" />
+              </button>
+            </div>
+
+            {/* Week day names */}
+            <div className="mb-1 grid grid-cols-7 gap-1">
+              {WEEK_DAYS.map((d) => (
+                <span
+                  key={d}
+                  className="text-center text-[9px] font-medium uppercase tracking-wide text-slate-500"
+                >
+                  {d}
+                </span>
+              ))}
+            </div>
+
+            {/* Days of the month */}
+            <div className="grid grid-cols-7 gap-1">
+              {cells.map((day, i) => {
+                if (!day) return <span key={`empty-${i}`} className="h-8" />;
+                const iso = toISO(view.y, view.m, day);
+                const isSelected = iso === value;
+                const isToday = iso === todayISO;
+                return (
+                  <button
+                    key={iso}
+                    type="button"
+                    onClick={() => pick(iso)}
+                    aria-label={toTableDate(iso)}
+                    aria-pressed={isSelected}
+                    className={`flex h-8 cursor-pointer items-center justify-center rounded-md text-[11px] transition ${
+                      isSelected
+                        ? "bg-linear-to-br from-[#6C63FF] to-[#4DA3FF] font-semibold text-white"
+                        : isToday
+                          ? "border border-[#6C63FF]/60 font-semibold text-[#A29CFF] hover:bg-white/5"
+                          : "text-slate-300 hover:bg-white/5 hover:text-white"
+                    }`}
+                  >
+                    {day}
+                  </button>
+                );
+              })}
+            </div>
+
+            {/* Footer: Clear / Today */}
+            <div className="mt-3 flex items-center justify-between border-t border-[#272D39] pt-3">
+              <button
+                type="button"
+                onClick={() => pick("")}
+                className="cursor-pointer rounded-md px-2 py-1 text-[11px] text-slate-400 hover:bg-white/5 hover:text-white"
+              >
+                Clear
+              </button>
+              <button
+                type="button"
+                onClick={() => pick(todayISO)}
+                className="cursor-pointer rounded-md px-2 py-1 text-[11px] font-semibold text-[#A29CFF] hover:bg-[#6C63FF]/10"
+              >
+                Today
+              </button>
+            </div>
+          </motion.div>
+        )}
+      </AnimatePresence>
+    </div>
+  );
+}
+
 // Status badge (Completed / In Progress / Assigned / Pending)
 function StatusBadge({ status }: { status: TaskStatus }) {
   const { text, dot } = STATUS_STYLES[status];
@@ -278,40 +501,79 @@ function AttendanceBadge({ status }: { status: AttendanceStatus }) {
   );
 }
 
-// ADDED: pagination footer used by the attendance table
-function Pagination({ shown, label }: { shown: number; label: string }) {
+// CHANGED: pagination footer (same as the parking page), used by both tables
+// 10 rows per page, pages grow with the data
+function Pagination({
+  page,
+  total,
+  label,
+  onPageChange,
+}: {
+  page: number;
+  total: number;
+  label: string;
+  onPageChange: (p: number) => void;
+}) {
+  // Total pages from the data
+  const totalPages = Math.max(1, Math.ceil(total / PAGE_SIZE));
+
+  // Page number buttons: at most 10 at a time, moving with the current page
+  const firstBtn = Math.max(
+    1,
+    Math.min(
+      page - Math.floor(MAX_PAGE_BUTTONS / 2),
+      totalPages - MAX_PAGE_BUTTONS + 1,
+    ),
+  );
+  const lastBtn = Math.min(totalPages, firstBtn + MAX_PAGE_BUTTONS - 1);
+  const pages = Array.from(
+    { length: lastBtn - firstBtn + 1 },
+    (_, i) => firstBtn + i,
+  );
+
+  // "Showing X-Y of Z" numbers
+  const start = total ? (page - 1) * PAGE_SIZE + 1 : 0;
+  const end = Math.min(page * PAGE_SIZE, total);
+
   return (
-    <div className="mt-4 flex flex-col gap-3 text-[11px] text-slate-400 sm:flex-row sm:items-center sm:justify-between">
+    <div className="mt-4 flex flex-col items-center justify-between gap-3 text-[11px] text-slate-400 sm:flex-row">
       <span>
-        Showing 1-{shown} of 1,842 {label}
+        Showing {start}-{end} of {total} {label}
       </span>
-      <div className="flex items-center gap-1">
+      <div className="flex flex-wrap items-center justify-center gap-1">
         <button
           type="button"
+          onClick={() => onPageChange(Math.max(1, page - 1))}
+          disabled={page === 1}
           aria-label="Previous page"
-          className="flex h-6 w-6 cursor-pointer items-center justify-center rounded-md border border-[#272D39] hover:bg-white/5"
+          className="flex h-7 w-7 cursor-pointer items-center justify-center rounded-md border border-[#272D39] hover:bg-white/5 disabled:cursor-not-allowed disabled:opacity-40"
         >
-          <ChevronLeft className="h-3 w-3" />
+          <ChevronLeft className="h-3.5 w-3.5" />
         </button>
-        {["1", "2", "3", "4", "5", "...", "74"].map((n, i) => (
+
+        {pages.map((p) => (
           <button
-            key={`${n}-${i}`}
+            key={p}
             type="button"
-            className={`flex h-6 min-w-6 cursor-pointer items-center justify-center rounded-md border px-1.5 ${
-              n === "1"
-                ? "border-blue-600 bg-blue-600 text-white"
+            onClick={() => onPageChange(p)}
+            className={`h-7 min-w-7 cursor-pointer rounded-md border px-1.5 text-[11px] ${
+              p === page
+                ? "border-transparent bg-linear-to-br from-[#6C63FF] to-[#4DA3FF] font-semibold text-white"
                 : "border-[#272D39] hover:bg-white/5"
             }`}
           >
-            {n}
+            {p}
           </button>
         ))}
+
         <button
           type="button"
+          onClick={() => onPageChange(Math.min(totalPages, page + 1))}
+          disabled={page === totalPages}
           aria-label="Next page"
-          className="flex h-6 w-6 cursor-pointer items-center justify-center rounded-md border border-[#272D39] hover:bg-white/5"
+          className="flex h-7 w-7 cursor-pointer items-center justify-center rounded-md border border-[#272D39] hover:bg-white/5 disabled:cursor-not-allowed disabled:opacity-40"
         >
-          <ChevronRight className="h-3 w-3" />
+          <ChevronRight className="h-3.5 w-3.5" />
         </button>
       </div>
     </div>
@@ -327,9 +589,12 @@ export default function HouseKeepingManagementPage() {
   const [tab, setTab] = useState<"tasks" | "attendance">("tasks");
   const [statusFilter, setStatusFilter] = useState("All Status");
   const [query, setQuery] = useState("");
-  // ADDED: search + status filter of the attendance tab
-  const [attStatusFilter, setAttStatusFilter] = useState("All Status");
+  // CHANGED: search + date filter of the attendance tab ("" = all dates)
+  const [attDate, setAttDate] = useState("");
   const [attQuery, setAttQuery] = useState("");
+  // ADDED: current page of the tasks table and of the attendance table
+  const [page, setPage] = useState(1);
+  const [attPage, setAttPage] = useState(1);
   // ADDED: open / close state of the Assign Cleaning Task modal
   const [assignOpen, setAssignOpen] = useState(false);
   // ADDED: open / close state + applied values of the Filter modal
@@ -362,15 +627,32 @@ export default function HouseKeepingManagementPage() {
     });
   }, [tasks, statusFilter, query]);
 
-  // ADDED: filter attendance rows by status and search text (staff, area)
+  // CHANGED: filter attendance rows by the selected date and search text (staff, area)
   const attList = useMemo(() => {
     const q = attQuery.trim().toLowerCase();
+    const day = toTableDate(attDate);
     return attendance.filter((a) => {
-      if (attStatusFilter !== "All Status" && a.status !== attStatusFilter) return false;
+      if (day && a.date !== day) return false;
       if (!q) return true;
       return [a.staff, a.area, a.date, a.status].some((v) => v.toLowerCase().includes(q));
     });
-  }, [attendance, attStatusFilter, attQuery]);
+  }, [attendance, attDate, attQuery]);
+
+  // ADDED: total pages of each table (10 rows fill one page)
+  const totalPages = Math.max(1, Math.ceil(list.length / PAGE_SIZE));
+  const attTotalPages = Math.max(1, Math.ceil(attList.length / PAGE_SIZE));
+
+  // ADDED: keep the current page valid when a list gets shorter (search / filter / API refresh)
+  useEffect(() => {
+    if (page > totalPages) setPage(totalPages);
+  }, [page, totalPages]);
+  useEffect(() => {
+    if (attPage > attTotalPages) setAttPage(attTotalPages);
+  }, [attPage, attTotalPages]);
+
+  // ADDED: only the 10 rows of the current page
+  const pageRows = list.slice((page - 1) * PAGE_SIZE, page * PAGE_SIZE);
+  const attPageRows = attList.slice((attPage - 1) * PAGE_SIZE, attPage * PAGE_SIZE);
 
   // The task / attendance row whose action menu is open
   const menuTask = tasks.find((t) => t.id === menu?.id);
@@ -520,7 +802,11 @@ export default function HouseKeepingManagementPage() {
                 <Search className="pointer-events-none absolute left-3 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-slate-500" />
                 <input
                   value={query}
-                  onChange={(e) => setQuery(e.target.value)}
+                  // CHANGED: a new search starts from page 1
+                  onChange={(e) => {
+                    setQuery(e.target.value);
+                    setPage(1);
+                  }}
                   placeholder="Search by task ID Title Tower or Staff"
                   aria-label="Search cleaning tasks"
                   className={`${field} pl-9`}
@@ -528,7 +814,11 @@ export default function HouseKeepingManagementPage() {
               </div>
               <FilterSelect
                 value={statusFilter}
-                onChange={setStatusFilter}
+                // CHANGED: a new status filter starts from page 1
+                onChange={(v) => {
+                  setStatusFilter(v);
+                  setPage(1);
+                }}
                 options={STATUS_OPTIONS}
               />
               <button
@@ -556,7 +846,8 @@ export default function HouseKeepingManagementPage() {
                   </thead>
 
                   <tbody>
-                    {list.map((t) => (
+                    {/* CHANGED: only the 10 rows of the current page */}
+                    {pageRows.map((t) => (
                       <tr key={t.id} className="hover:bg-white/2">
                         {/* Task id */}
                         <td className={`${td} whitespace-nowrap text-[10px] font-semibold text-emerald-400`}>
@@ -645,69 +936,42 @@ export default function HouseKeepingManagementPage() {
                 </table>
               </div>
 
-              {/* Pagination */}
-              <div className="mt-4 flex flex-col gap-3 text-[11px] text-slate-400 sm:flex-row sm:items-center sm:justify-between">
-                <span>Showing 1-{list.length} of 1,842 tasks</span>
-                <div className="flex items-center gap-1">
-                  <button
-                    type="button"
-                    aria-label="Previous page"
-                    className="flex h-6 w-6 cursor-pointer items-center justify-center rounded-md border border-[#272D39] hover:bg-white/5"
-                  >
-                    <ChevronLeft className="h-3 w-3" />
-                  </button>
-                  {["1", "2", "3", "4", "5", "...", "74"].map((n, i) => (
-                    <button
-                      key={`${n}-${i}`}
-                      type="button"
-                      className={`flex h-6 min-w-6 cursor-pointer items-center justify-center rounded-md border px-1.5 ${
-                        n === "1"
-                          ? "border-blue-600 bg-blue-600 text-white"
-                          : "border-[#272D39] hover:bg-white/5"
-                      }`}
-                    >
-                      {n}
-                    </button>
-                  ))}
-                  <button
-                    type="button"
-                    aria-label="Next page"
-                    className="flex h-6 w-6 cursor-pointer items-center justify-center rounded-md border border-[#272D39] hover:bg-white/5"
-                  >
-                    <ChevronRight className="h-3 w-3" />
-                  </button>
-                </div>
-              </div>
+              {/* CHANGED: Pagination: 10 rows per page, pages grow with the data */}
+              <Pagination
+                page={page}
+                total={list.length}
+                label="tasks"
+                onPageChange={setPage}
+              />
             </div>
           </>
         ) : (
           // ADDED: Housekeeping Staff Attendance tab
           <>
-            {/* Search + status dropdown + filters button */}
-            <div className="grid grid-cols-1 gap-2 rounded-xl border border-[#272D39] bg-[#10131A] p-3 md:grid-cols-[1fr_auto_auto]">
+            {/* CHANGED: Search + Date (calendar) — All Status and Filters removed */}
+            <div className="grid grid-cols-1 gap-2 rounded-xl border border-[#272D39] bg-[#10131A] p-3 min-[480px]:grid-cols-[1fr_auto]">
               <div className="relative">
                 <Search className="pointer-events-none absolute left-3 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-slate-500" />
                 <input
                   value={attQuery}
-                  onChange={(e) => setAttQuery(e.target.value)}
+                  // CHANGED: a new search starts from page 1
+                  onChange={(e) => {
+                    setAttQuery(e.target.value);
+                    setAttPage(1);
+                  }}
                   placeholder="Search by task ID Title Tower or Staff"
                   aria-label="Search attendance"
                   className={`${field} pl-9`}
                 />
               </div>
-              <FilterSelect
-                value={attStatusFilter}
-                onChange={setAttStatusFilter}
-                options={ATTENDANCE_STATUS_OPTIONS}
+              {/* ADDED: Date button, opens a calendar; a new date starts from page 1 */}
+              <DateFilter
+                value={attDate}
+                onChange={(v) => {
+                  setAttDate(v);
+                  setAttPage(1);
+                }}
               />
-              <button
-                type="button"
-                // CHANGED: opens the Filter modal
-                onClick={() => setFilterOpen(true)}
-                className={outlineBtn}
-              >
-                <SlidersHorizontal className="h-3.5 w-3.5" /> Filters
-              </button>
             </div>
 
             {/* Table card */}
@@ -725,7 +989,8 @@ export default function HouseKeepingManagementPage() {
                   </thead>
 
                   <tbody>
-                    {attList.map((a) => (
+                    {/* CHANGED: only the 10 rows of the current page */}
+                    {attPageRows.map((a) => (
                       <tr key={a.id} className="hover:bg-white/2">
                         {/* Staff name */}
                         <td className={`${td} whitespace-nowrap text-[10px] font-semibold text-emerald-400`}>
@@ -794,8 +1059,13 @@ export default function HouseKeepingManagementPage() {
                 </table>
               </div>
 
-              {/* Pagination */}
-              <Pagination shown={attList.length} label="staff" />
+              {/* CHANGED: Pagination: 10 rows per page, pages grow with the data */}
+              <Pagination
+                page={attPage}
+                total={attList.length}
+                label="staff"
+                onPageChange={setAttPage}
+              />
             </div>
           </>
         )}

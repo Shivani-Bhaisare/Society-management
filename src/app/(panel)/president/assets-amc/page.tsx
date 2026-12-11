@@ -29,6 +29,10 @@ import AddAmcContractModal, { type AddAmcPayload } from '@/Components/AddAmcCont
 import ViewAmcDetailsModal, { type AmcDetails } from '@/Components/ViewAmcDetailsModal';
 // NEW: Renew AMC / Renew Contract drawer (change the path to where you saved the file)
 import RenewAmcModal, { type RenewAmcPayload } from '@/Components/RenewAmcModal';
+// ADDED: import the Filter Assets & AMC modal (change the path to where you saved the file)
+import FilterAssetsAMCModal from "@/Components/FilterAssetsAMCModal";
+// ADDED: import the Filter AMC Contracts modal (change the path to where you saved the file)
+import FilterAmcContractsModal from "@/Components/FilterAmcContractsModal";
 
 /* ---------- Animation (same as accounting page) ---------- */
 
@@ -49,6 +53,13 @@ const item: Variants = {
     transition: { duration: 0.7, ease: EASE },
   },
 };
+
+/* ---------- Pagination ---------- */
+
+// ADDED: 10 rows per page, the 11th goes to the next page
+const PAGE_SIZE = 10;
+// ADDED: at most 10 page number buttons at a time
+const MAX_PAGE_BUTTONS = 10;
 
 /* ---------- Types ---------- */
 
@@ -378,6 +389,8 @@ function SectionTitle({
 
 export default function AssetsAmcPage() {
   const [query, setQuery] = useState("");
+  // ADDED: current page of the active table (resets when the tab or search changes)
+  const [page, setPage] = useState(1);
   const [tab, setTab] = useState<Tab>("assets");
 
   // NEW: assets list is now state so a newly added asset shows in the table
@@ -391,6 +404,12 @@ export default function AssetsAmcPage() {
 
   // NEW: Add AMC Contract drawer open / close
   const [amcOpen, setAmcOpen] = useState(false);
+
+  // ADDED: controls the Filter Assets & AMC modal (open / close)
+  const [filterOpen, setFilterOpen] = useState(false);
+
+  // ADDED: controls the Filter AMC Contracts modal (open / close)
+  const [amcFilterOpen, setAmcFilterOpen] = useState(false);
 
   // NEW: asset shown in the View Details modal (null = modal closed)
   const [viewAsset, setViewAsset] = useState<AssetDetails | null>(null);
@@ -619,6 +638,42 @@ export default function AssetsAmcPage() {
     );
   }, [query, contracts]);
 
+  // ADDED: number of rows in the table that is currently shown
+  const activeCount = tab === "assets" ? list.length : contractList.length;
+
+  // ADDED: total pages from the data: 10 rows fill one page, the rest moves to the next page
+  const totalPages = Math.max(1, Math.ceil(activeCount / PAGE_SIZE));
+
+  // ADDED: keep the current page valid when the list gets shorter (search / API refresh)
+  useEffect(() => {
+    if (page > totalPages) setPage(totalPages);
+  }, [page, totalPages]);
+
+  // ADDED: only the 10 rows of the current page (one slice for each table)
+  const pageRows = list.slice((page - 1) * PAGE_SIZE, page * PAGE_SIZE);
+  const contractPageRows = contractList.slice(
+    (page - 1) * PAGE_SIZE,
+    page * PAGE_SIZE,
+  );
+
+  // ADDED: page number buttons: at most 10 at a time, moving with the current page
+  const firstBtn = Math.max(
+    1,
+    Math.min(
+      page - Math.floor(MAX_PAGE_BUTTONS / 2),
+      totalPages - MAX_PAGE_BUTTONS + 1,
+    ),
+  );
+  const lastBtn = Math.min(totalPages, firstBtn + MAX_PAGE_BUTTONS - 1);
+  const pages = Array.from(
+    { length: lastBtn - firstBtn + 1 },
+    (_, i) => firstBtn + i,
+  );
+
+  // ADDED: "Showing X-Y of Z" numbers
+  const start = activeCount ? (page - 1) * PAGE_SIZE + 1 : 0;
+  const end = Math.min(page * PAGE_SIZE, activeCount);
+
   // Tab definitions (badge numbers come from the stat cards)
   const tabs: { key: Tab; label: string; count: string }[] = [
     { key: "assets", label: "Assets Register", count: "25" },
@@ -756,6 +811,8 @@ export default function AssetsAmcPage() {
                     setTab(t.key);
                     setQuery("");
                     setMenu(null);
+                    // ADDED: a new tab starts from page 1
+                    setPage(1);
                   }}
                   className={`flex cursor-pointer items-center gap-1.5 border-b pb-1 transition-colors ${
                     tab === t.key
@@ -785,7 +842,11 @@ export default function AssetsAmcPage() {
             <Search className="pointer-events-none absolute left-3 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-slate-500" />
             <input
               value={query}
-              onChange={(e) => setQuery(e.target.value)}
+              // CHANGED: a new search starts from page 1
+              onChange={(e) => {
+                setQuery(e.target.value);
+                setPage(1);
+              }}
               placeholder={
                 tab === "assets"
                   ? "Search by Assets ID, Name or Vendor..."
@@ -794,7 +855,14 @@ export default function AssetsAmcPage() {
               className={`${field} pl-9`}
             />
           </div>
-          <button type="button" className={outlineBtn}>
+          {/* CHANGED: Assets Register tab opens the Assets & AMC filter, AMC Contracts tab opens the AMC Contracts filter */}
+          <button
+            type="button"
+            className={outlineBtn}
+            onClick={() =>
+              tab === "assets" ? setFilterOpen(true) : setAmcFilterOpen(true)
+            }
+          >
             <SlidersHorizontal className="h-3.5 w-3.5" /> Filters
           </button>
         </div>
@@ -819,7 +887,8 @@ export default function AssetsAmcPage() {
                 </thead>
 
                 <tbody>
-                  {list.map((r) => (
+                  {/* CHANGED: only the 10 rows of the current page */}
+                  {pageRows.map((r) => (
                     <tr key={r.id} className="hover:bg-white/2">
                       <td className={`${td} font-medium text-amber-400`}>
                         {r.code}
@@ -898,7 +967,8 @@ export default function AssetsAmcPage() {
                 </thead>
 
                 <tbody>
-                  {contractList.map((c) => (
+                  {/* CHANGED: only the 10 rows of the current page */}
+                  {contractPageRows.map((c) => (
                     <tr key={c.id} className="hover:bg-white/2">
                       <td className={`${td} font-medium text-amber-400`}>
                         {c.code}
@@ -968,40 +1038,46 @@ export default function AssetsAmcPage() {
             )}
           </div>
 
-          {/* Pagination */}
-          <div className="mt-4 flex flex-col gap-3 text-[11px] text-slate-400 sm:flex-row sm:items-center sm:justify-between">
+          {/* CHANGED: Pagination: 10 rows per page, pages grow with the data */}
+          <div className="mt-4 flex flex-col items-center justify-between gap-3 text-[11px] text-slate-400 sm:flex-row">
             <span>
-              {tab === "assets"
-                ? `Showing 1-${list.length} of 1,842 assets`
-                : `Showing 1-${contractList.length} of ${contracts.length} contracts`}
+              Showing {start}-{end} of {activeCount}{" "}
+              {tab === "assets" ? "assets" : "contracts"}
             </span>
-            <div className="flex items-center gap-1">
+            <div className="flex flex-wrap items-center justify-center gap-1">
               <button
                 type="button"
+                onClick={() => setPage((p) => Math.max(1, p - 1))}
+                disabled={page === 1}
                 aria-label="Previous page"
-                className="flex h-6 w-6 cursor-pointer items-center justify-center rounded-md border border-[#272D39] hover:bg-white/5"
+                className="flex h-7 w-7 cursor-pointer items-center justify-center rounded-md border border-[#272D39] hover:bg-white/5 disabled:cursor-not-allowed disabled:opacity-40"
               >
-                <ChevronLeft className="h-3 w-3" />
+                <ChevronLeft className="h-3.5 w-3.5" />
               </button>
-              {["1", "2", "3", "4", "5", "...", "74"].map((p, i) => (
+
+              {pages.map((p) => (
                 <button
-                  key={`${p}-${i}`}
+                  key={p}
                   type="button"
-                  className={`flex h-6 min-w-6 cursor-pointer items-center justify-center rounded-md border px-1.5 ${
-                    p === "1"
-                      ? "border-blue-600 bg-blue-600 text-white"
+                  onClick={() => setPage(p)}
+                  className={`h-7 min-w-7 cursor-pointer rounded-md border px-1.5 text-[11px] ${
+                    p === page
+                      ? "border-transparent bg-linear-to-br from-[#6C63FF] to-[#4DA3FF] font-semibold text-white"
                       : "border-[#272D39] hover:bg-white/5"
                   }`}
                 >
                   {p}
                 </button>
               ))}
+
               <button
                 type="button"
+                onClick={() => setPage((p) => Math.min(totalPages, p + 1))}
+                disabled={page === totalPages}
                 aria-label="Next page"
-                className="flex h-6 w-6 cursor-pointer items-center justify-center rounded-md border border-[#272D39] hover:bg-white/5"
+                className="flex h-7 w-7 cursor-pointer items-center justify-center rounded-md border border-[#272D39] hover:bg-white/5 disabled:cursor-not-allowed disabled:opacity-40"
               >
-                <ChevronRight className="h-3 w-3" />
+                <ChevronRight className="h-3.5 w-3.5" />
               </button>
             </div>
           </div>
@@ -1073,6 +1149,20 @@ export default function AssetsAmcPage() {
         initial={renew ? { asset: renew.asset, vendor: renew.vendor } : undefined}
         assetOptions={assets.map((a) => `${a.code} ${a.name}`)}
         onSave={handleSaveRenew}
+      />
+
+      {/* ADDED: Filter Assets & AMC modal (opens when filterOpen is true) */}
+      <FilterAssetsAMCModal
+        open={filterOpen}
+        onClose={() => setFilterOpen(false)}
+        onApply={(f) => console.log(f)}
+      />
+
+      {/* ADDED: Filter AMC Contracts modal (opens when amcFilterOpen is true) */}
+      <FilterAmcContractsModal
+        open={amcFilterOpen}
+        onClose={() => setAmcFilterOpen(false)}
+        onApply={(f) => console.log(f)}
       />
     </div>
   );

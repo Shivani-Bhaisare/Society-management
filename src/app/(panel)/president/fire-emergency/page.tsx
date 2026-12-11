@@ -53,6 +53,11 @@ const item: Variants = {
   },
 };
 
+/* ---------- Pagination (same as committee page) ---------- */
+
+const PAGE_SIZE = 10; // 10 incidents per page, the 11th goes to the next page
+const MAX_PAGE_BUTTONS = 10; // at most 10 page number buttons at a time
+
 /* ---------- Types ---------- */
 
 type IncidentStatus = "Resolved" | "In Progress";
@@ -414,40 +419,77 @@ function Select({
   );
 }
 
-// Pagination bar (static demo)
-function Pagination({ shown, label }: { shown: number; label: string }) {
+// Pagination bar: 10 rows per page, pages grow with the data
+function Pagination({
+  page,
+  total,
+  label,
+  onChange,
+}: {
+  page: number;
+  total: number;
+  label: string;
+  onChange: (p: number) => void;
+}) {
+  const totalPages = Math.max(1, Math.ceil(total / PAGE_SIZE));
+
+  // Page number buttons: at most 10 at a time, moving with the current page
+  const firstBtn = Math.max(
+    1,
+    Math.min(
+      page - Math.floor(MAX_PAGE_BUTTONS / 2),
+      totalPages - MAX_PAGE_BUTTONS + 1,
+    ),
+  );
+  const lastBtn = Math.min(totalPages, firstBtn + MAX_PAGE_BUTTONS - 1);
+  const pages = Array.from(
+    { length: lastBtn - firstBtn + 1 },
+    (_, i) => firstBtn + i,
+  );
+
+  // "Showing X-Y of Z" numbers
+  const start = total ? (page - 1) * PAGE_SIZE + 1 : 0;
+  const end = Math.min(page * PAGE_SIZE, total);
+
   return (
-    <div className="mt-4 flex flex-col gap-3 text-[11px] text-slate-400 sm:flex-row sm:items-center sm:justify-between">
+    <div className="mt-4 flex flex-col items-center justify-between gap-3 text-[11px] text-slate-400 sm:flex-row">
       <span>
-        Showing 1-{shown} of 1,842 {label}
+        Showing {start}-{end} of {total} {label}
       </span>
-      <div className="flex items-center gap-1">
+      <div className="flex flex-wrap items-center justify-center gap-1">
         <button
           type="button"
+          onClick={() => onChange(Math.max(1, page - 1))}
+          disabled={page === 1}
           aria-label="Previous page"
-          className="flex h-6 w-6 cursor-pointer items-center justify-center rounded-md border border-[#272D39] hover:bg-white/5"
+          className="flex h-7 w-7 cursor-pointer items-center justify-center rounded-md border border-[#272D39] hover:bg-white/5 disabled:cursor-not-allowed disabled:opacity-40"
         >
-          <ChevronLeft className="h-3 w-3" />
+          <ChevronLeft className="h-3.5 w-3.5" />
         </button>
-        {["1", "2", "3", "4", "5", "...", "74"].map((p, i) => (
+
+        {pages.map((p) => (
           <button
-            key={`${p}-${i}`}
+            key={p}
             type="button"
-            className={`flex h-6 min-w-6 cursor-pointer items-center justify-center rounded-md border px-1.5 ${
-              p === "1"
-                ? "border-blue-600 bg-blue-600 text-white"
+            onClick={() => onChange(p)}
+            className={`h-7 min-w-7 cursor-pointer rounded-md border px-1.5 text-[11px] ${
+              p === page
+                ? "border-transparent bg-linear-to-br from-[#6C63FF] to-[#4DA3FF] font-semibold text-white"
                 : "border-[#272D39] hover:bg-white/5"
             }`}
           >
             {p}
           </button>
         ))}
+
         <button
           type="button"
+          onClick={() => onChange(Math.min(totalPages, page + 1))}
+          disabled={page === totalPages}
           aria-label="Next page"
-          className="flex h-6 w-6 cursor-pointer items-center justify-center rounded-md border border-[#272D39] hover:bg-white/5"
+          className="flex h-7 w-7 cursor-pointer items-center justify-center rounded-md border border-[#272D39] hover:bg-white/5 disabled:cursor-not-allowed disabled:opacity-40"
         >
-          <ChevronRight className="h-3 w-3" />
+          <ChevronRight className="h-3.5 w-3.5" />
         </button>
       </div>
     </div>
@@ -485,6 +527,9 @@ export default function FireEmergencyPage() {
   const [statusFilter, setStatusFilter] = useState("All Incidents");
   const [typeFilter, setTypeFilter] = useState("All Types");
 
+  // Current page of the incidents table
+  const [page, setPage] = useState(1);
+
   // Open action menu (fixed position so the table scroll area never clips it)
   const [menu, setMenu] = useState<{
     key: string;
@@ -508,6 +553,35 @@ export default function FireEmergencyPage() {
       return matchQuery && matchStatus && matchType;
     });
   }, [query, statusFilter, typeFilter]);
+
+  // Total pages from the data
+  const totalPages = Math.max(1, Math.ceil(incidentList.length / PAGE_SIZE));
+
+  // Keep the current page valid when the list gets shorter (search / API refresh)
+  useEffect(() => {
+    if (page > totalPages) setPage(totalPages);
+  }, [page, totalPages]);
+
+  // Only the rows of the current page
+  const pageRows = incidentList.slice(
+    (page - 1) * PAGE_SIZE,
+    page * PAGE_SIZE,
+  );
+
+  // Current page of the equipment table
+  const [equipPage, setEquipPage] = useState(1);
+  const equipTotalPages = Math.max(1, Math.ceil(equipment.length / PAGE_SIZE));
+
+  // Keep the equipment page valid when the list gets shorter
+  useEffect(() => {
+    if (equipPage > equipTotalPages) setEquipPage(equipTotalPages);
+  }, [equipPage, equipTotalPages]);
+
+  // Only the equipment rows of the current page
+  const equipRows = equipment.slice(
+    (equipPage - 1) * PAGE_SIZE,
+    equipPage * PAGE_SIZE,
+  );
 
   // Close the action menu on outside click, scroll or resize
   useEffect(() => {
@@ -734,20 +808,29 @@ export default function FireEmergencyPage() {
             <Search className="pointer-events-none absolute left-3 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-slate-500" />
             <input
               value={query}
-              onChange={(e) => setQuery(e.target.value)}
+              onChange={(e) => {
+                setQuery(e.target.value);
+                setPage(1); // new search starts from page 1
+              }}
               placeholder="Search Incidents"
               className={`${field} pl-9`}
             />
           </div>
           <Select
             value={statusFilter}
-            onChange={setStatusFilter}
+            onChange={(v) => {
+              setStatusFilter(v);
+              setPage(1);
+            }}
             options={["All Incidents", "In Progress", "Resolved"]}
             label="Filter by incident status"
           />
           <Select
             value={typeFilter}
-            onChange={setTypeFilter}
+            onChange={(v) => {
+              setTypeFilter(v);
+              setPage(1);
+            }}
             options={[
               "All Types",
               ...Array.from(new Set(incidents.map((i) => i.type))),
@@ -774,7 +857,7 @@ export default function FireEmergencyPage() {
               </thead>
 
               <tbody>
-                {incidentList.map((r) => (
+                {pageRows.map((r) => (
                   <tr key={r.id} className="hover:bg-white/2">
                     <td className={`${td} font-medium text-amber-400`}>
                       {r.code}
@@ -821,7 +904,12 @@ export default function FireEmergencyPage() {
             </table>
           </div>
 
-          <Pagination shown={incidentList.length} label="incidents" />
+          <Pagination
+            page={page}
+            total={incidentList.length}
+            label="incidents"
+            onChange={setPage}
+          />
         </div>
       </motion.section>
 
@@ -864,7 +952,7 @@ export default function FireEmergencyPage() {
               </thead>
 
               <tbody>
-                {equipment.map((r) => (
+                {equipRows.map((r) => (
                   <tr key={r.id} className="hover:bg-white/2">
                     <td className={`${td} font-medium text-amber-400`}>
                       {r.code}
@@ -894,6 +982,13 @@ export default function FireEmergencyPage() {
               </tbody>
             </table>
           </div>
+
+          <Pagination
+            page={equipPage}
+            total={equipment.length}
+            label="equipment"
+            onChange={setEquipPage}
+          />
         </div>
       </motion.section>
 

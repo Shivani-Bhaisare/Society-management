@@ -37,8 +37,13 @@ import AmenityBookings, { INITIAL_BOOKINGS } from "@/Components/AmenityBookings"
 import AmenitySlots, { INITIAL_SLOTS } from "@/Components/AmenitySlots";
 // Pricing tab
 import AmenityPricing from "@/Components/AmenityPricing";
-// Approvals tab
-import AmenityApprovals, { INITIAL_APPROVALS } from "@/Components/AmenityApprovals";
+// CHANGED: Approvals tab (now also imports the Approval type)
+import AmenityApprovals, {
+  INITIAL_APPROVALS,
+  type Approval,
+} from "@/Components/AmenityApprovals";
+// ADDED: View approval details modal
+import ViewApprovalDetailsModal from "@/Components/ViewApprovalDetailsModal";
 // Payments tab
 import AmenityPayments from "@/Components/AmenityPayments";
 // Booking History tab
@@ -294,6 +299,8 @@ export default function AmenitiesManagementPage() {
   const [slots, setSlots] = useState(INITIAL_SLOTS);
   // Approvals are kept here so approve / reject stays when switching tabs
   const [approvals, setApprovals] = useState(INITIAL_APPROVALS);
+  // ADDED: approval shown in the View Approval Details modal (null = closed)
+  const [viewingApproval, setViewingApproval] = useState<Approval | null>(null);
 
   // Category dropdown options (built from the data)
   const categories = useMemo(
@@ -440,7 +447,13 @@ export default function AmenitiesManagementPage() {
       ) : activeTab === "Pricing" ? (
         <AmenityPricing tabs={tabsBar} />
       ) : activeTab === "Approvals" ? (
-        <AmenityApprovals tabs={tabsBar} approvals={approvals} setApprovals={setApprovals} />
+        // CHANGED: onView opens the View Approval Details modal
+        <AmenityApprovals
+          tabs={tabsBar}
+          approvals={approvals}
+          setApprovals={setApprovals}
+          onView={setViewingApproval}
+        />
       ) : activeTab === "Payments" ? (
         <AmenityPayments tabs={tabsBar} />
       ) : activeTab === "Booking History" ? (
@@ -546,6 +559,12 @@ export default function AmenitiesManagementPage() {
         open={addOpen}
         onClose={() => setAddOpen(false)}
         onSave={handleAdd}
+      />
+
+      {/* ADDED: View Approval Details modal (opens when viewingApproval has an approval) */}
+      <ViewApprovalDetailsModal
+        approval={viewingApproval}
+        onClose={() => setViewingApproval(null)}
       />
     </div>
   );

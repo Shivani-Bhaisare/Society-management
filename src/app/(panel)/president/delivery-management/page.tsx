@@ -1,6 +1,7 @@
 "use client";
 
-import { useEffect, useMemo, useRef, useState } from "react";
+// CHANGED: useRef removed (it was only used by the "View Parcel Records" button)
+import { useEffect, useMemo, useState } from "react";
 import { motion, type Variants } from "framer-motion";
 import {
   ChevronDown,
@@ -119,13 +120,13 @@ const COLUMNS: { label: string; center?: boolean }[] = [
   { label: "Action", center: true },
 ];
 
-// Rows shown on one page
-const ROWS_PER_PAGE = 8;
+/* ---------- Pagination (same as committee page) ---------- */
 
-// Design preview numbers: the Figma design shows 1,842 parcels over 74 pages.
-// Remove these two lines when the real API data is connected.
-const PREVIEW_TOTAL_RECORDS = 1842;
-const PREVIEW_TOTAL_PAGES = 74;
+// CHANGED: 10 parcels per page, the 11th goes to the next page
+const PAGE_SIZE = 10;
+// ADDED: at most 10 page number buttons at a time
+const MAX_PAGE_BUTTONS = 10;
+// REMOVED: ROWS_PER_PAGE, PREVIEW_TOTAL_RECORDS and PREVIEW_TOTAL_PAGES (pages now come from the real data)
 
 // Size of the action menu (px), used to keep it inside the screen
 const MENU_WIDTH = 170;
@@ -159,9 +160,7 @@ const field =
 const OUTLINE_BTN =
   "flex cursor-pointer items-center justify-center gap-2 rounded-lg border border-[#272D39] px-4 py-2.5 text-xs text-slate-300 transition-colors hover:bg-white/5 active:scale-95";
 
-// Gradient button
-const GRADIENT_BTN =
-  "flex cursor-pointer items-center justify-center gap-2 rounded-lg bg-linear-to-r from-[#6C63FF] to-[#4DA3FF] px-4 py-2.5 text-xs font-semibold text-white transition hover:opacity-90 active:scale-95";
+// REMOVED: GRADIENT_BTN (it was only used by the "View Parcel Records" button)
 
 /* ---------- Small pieces ---------- */
 
@@ -197,13 +196,7 @@ function ParcelIcon() {
   );
 }
 
-// Page numbers with "…" for long lists, example: 1 2 3 4 5 … 74
-function getPages(total: number, current: number): (number | "…")[] {
-  if (total <= 7) return Array.from({ length: total }, (_, i) => i + 1);
-  if (current <= 4) return [1, 2, 3, 4, 5, "…", total];
-  if (current >= total - 3) return [1, "…", total - 4, total - 3, total - 2, total - 1, total];
-  return [1, "…", current - 1, current, current + 1, "…", total];
-}
+// REMOVED: getPages (the "1 2 3 4 5 … 74" helper), replaced by the committee style page buttons below
 
 // ADDED: "28-Oct-2026, 09:25 AM" -> "2026-10-28" (used by the From / To date filter)
 const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
@@ -278,8 +271,7 @@ export default function DeliveryParcelManagementPage() {
   // Row action menu: which parcel, and where to show it on the screen
   const [menu, setMenu] = useState<{ id: string; top: number; left: number } | null>(null);
 
-  // Used by the "View Parcel Records" button to scroll to the table
-  const recordsRef = useRef<HTMLDivElement>(null);
+  // REMOVED: recordsRef (it was only used by the "View Parcel Records" button)
 
   // Courier dropdown options (built from the data)
   const couriers = useMemo(
@@ -307,29 +299,34 @@ export default function DeliveryParcelManagementPage() {
     });
   }, [parcels, query, status, courierFilter, notificationFilter, towerFilter, fromDate, toDate]);
 
-  // True when no filter is applied: then the footer shows the design preview numbers (1,842 / 74 pages)
-  const isPreview =
-    status === "All" &&
-    !query.trim() &&
-    courierFilter === "All Couriers" &&
-    notificationFilter === "All Notifications" &&
-    !towerFilter &&
-    !fromDate &&
-    !toDate;
+  // CHANGED: total pages from the data: 10 rows fill one page, the rest moves to the next page
+  const totalPages = Math.max(1, Math.ceil(filtered.length / PAGE_SIZE));
 
-  // Pagination
-  const totalRecords = isPreview ? PREVIEW_TOTAL_RECORDS : filtered.length;
-  const totalPages = isPreview
-    ? PREVIEW_TOTAL_PAGES
-    : Math.max(1, Math.ceil(filtered.length / ROWS_PER_PAGE));
-  const currentPage = Math.min(page, totalPages);
-  const startIndex = (currentPage - 1) * ROWS_PER_PAGE;
-  // In preview mode the sample rows are always shown (the API will return the real page later)
-  const rows = isPreview ? filtered : filtered.slice(startIndex, startIndex + ROWS_PER_PAGE);
-  const shownFrom = totalRecords === 0 ? 0 : startIndex + 1;
-  const shownTo = isPreview
-    ? Math.min(startIndex + ROWS_PER_PAGE, totalRecords)
-    : startIndex + rows.length;
+  // ADDED: keep the current page valid when the list gets shorter (search / filter / API refresh)
+  useEffect(() => {
+    if (page > totalPages) setPage(totalPages);
+  }, [page, totalPages]);
+
+  // CHANGED: only the 10 rows of the current page
+  const pageRows = filtered.slice((page - 1) * PAGE_SIZE, page * PAGE_SIZE);
+
+  // ADDED: page number buttons: at most 10 at a time, moving with the current page
+  const firstBtn = Math.max(
+    1,
+    Math.min(
+      page - Math.floor(MAX_PAGE_BUTTONS / 2),
+      totalPages - MAX_PAGE_BUTTONS + 1,
+    ),
+  );
+  const lastBtn = Math.min(totalPages, firstBtn + MAX_PAGE_BUTTONS - 1);
+  const pages = Array.from(
+    { length: lastBtn - firstBtn + 1 },
+    (_, i) => firstBtn + i,
+  );
+
+  // ADDED: "Showing X-Y of Z" numbers
+  const start = filtered.length ? (page - 1) * PAGE_SIZE + 1 : 0;
+  const end = Math.min(page * PAGE_SIZE, filtered.length);
 
   // The parcel whose action menu is open
   const menuParcel = menu ? parcels.find((p) => p.id === menu.id) : undefined;
@@ -434,16 +431,7 @@ export default function DeliveryParcelManagementPage() {
           </p>
         </motion.div>
 
-        {/* Scroll down to the parcel records table */}
-        <motion.div variants={item} className="flex flex-wrap items-center gap-2">
-          <button
-            type="button"
-            onClick={() => recordsRef.current?.scrollIntoView({ behavior: "smooth", block: "start" })}
-            className={GRADIENT_BTN}
-          >
-            <Package className="h-3.5 w-3.5" /> View Parcel Records
-          </button>
-        </motion.div>
+        {/* REMOVED: the "View Parcel Records" button */}
       </motion.div>
 
       {/* Stat cards */}
@@ -477,7 +465,7 @@ export default function DeliveryParcelManagementPage() {
       </motion.div>
 
       {/* Section heading: Parcel Records */}
-      <motion.div ref={recordsRef} variants={item} initial="hidden" whileInView="show" viewport={VIEWPORT}>
+      <motion.div variants={item} initial="hidden" whileInView="show" viewport={VIEWPORT}>
         <SectionTitle title="Parcel Records" sub="5 Illustrative Records Shown" />
       </motion.div>
 
@@ -589,14 +577,15 @@ export default function DeliveryParcelManagementPage() {
               </tr>
             </thead>
             <tbody>
-              {rows.length === 0 ? (
+              {pageRows.length === 0 ? (
                 <tr>
                   <td colSpan={COLUMNS.length} className="px-4 py-10 text-center text-xs text-slate-500">
                     No parcels found
                   </td>
                 </tr>
               ) : (
-                rows.map((p) => (
+                // CHANGED: only the 10 rows of the current page
+                pageRows.map((p) => (
                   <tr
                     key={p.id}
                     className="border-b border-[#272D39] transition-colors last:border-0 hover:bg-white/2"
@@ -648,49 +637,44 @@ export default function DeliveryParcelManagementPage() {
           </table>
         </div>
 
-        {/* Footer: result count + pagination */}
-        <div className="flex flex-col gap-3 border-t border-[#272D39] px-4 py-3 sm:flex-row sm:items-center sm:justify-between">
-          <p className="text-[10px] text-slate-400">
-            {totalRecords === 0
-              ? "Showing 0 parcels"
-              : `Showing ${shownFrom}–${shownTo} of ${totalRecords.toLocaleString("en-US")} parcels`}
-          </p>
-
-          <div className="flex flex-wrap items-center gap-1">
+        {/* CHANGED: Footer (same as committee page): result count + 10 rows per page, pages grow with the data */}
+        <div className="flex flex-col items-center justify-between gap-3 border-t border-[#272D39] px-4 py-3 text-[11px] text-slate-400 sm:flex-row">
+          <span>
+            Showing {start}-{end} of {filtered.length} parcels
+          </span>
+          <div className="flex flex-wrap items-center justify-center gap-1">
             <button
               type="button"
-              disabled={currentPage === 1}
-              onClick={() => setPage(currentPage - 1)}
+              onClick={() => setPage((p) => Math.max(1, p - 1))}
+              disabled={page === 1}
               aria-label="Previous page"
-              className="flex h-6 w-6 cursor-pointer items-center justify-center rounded bg-white text-black transition active:scale-95 disabled:cursor-not-allowed disabled:opacity-50"
+              className="flex h-7 w-7 cursor-pointer items-center justify-center rounded-md border border-[#272D39] hover:bg-white/5 disabled:cursor-not-allowed disabled:opacity-40"
             >
               <ChevronLeft className="h-3.5 w-3.5" />
             </button>
-            {getPages(totalPages, currentPage).map((p, i) =>
-              p === "…" ? (
-                <span key={`gap-${i}`} className="px-1 text-[10px] text-slate-400">
-                  …
-                </span>
-              ) : (
-                <button
-                  key={p}
-                  type="button"
-                  onClick={() => setPage(p)}
-                  aria-current={p === currentPage ? "page" : undefined}
-                  className={`h-6 min-w-6 cursor-pointer rounded px-1.5 text-[10px] font-medium transition active:scale-95 ${
-                    p === currentPage ? "bg-blue-600 text-white" : "text-slate-400 hover:bg-white/5 hover:text-white"
-                  }`}
-                >
-                  {p}
-                </button>
-              ),
-            )}
+
+            {pages.map((p) => (
+              <button
+                key={p}
+                type="button"
+                onClick={() => setPage(p)}
+                aria-current={p === page ? "page" : undefined}
+                className={`h-7 min-w-7 cursor-pointer rounded-md border px-1.5 text-[11px] ${
+                  p === page
+                    ? "border-transparent bg-linear-to-br from-[#6C63FF] to-[#4DA3FF] font-semibold text-white"
+                    : "border-[#272D39] hover:bg-white/5"
+                }`}
+              >
+                {p}
+              </button>
+            ))}
+
             <button
               type="button"
-              disabled={currentPage === totalPages}
-              onClick={() => setPage(currentPage + 1)}
+              onClick={() => setPage((p) => Math.min(totalPages, p + 1))}
+              disabled={page === totalPages}
               aria-label="Next page"
-              className="flex h-6 w-6 cursor-pointer items-center justify-center rounded bg-white text-black transition active:scale-95 disabled:cursor-not-allowed disabled:opacity-50"
+              className="flex h-7 w-7 cursor-pointer items-center justify-center rounded-md border border-[#272D39] hover:bg-white/5 disabled:cursor-not-allowed disabled:opacity-40"
             >
               <ChevronRight className="h-3.5 w-3.5" />
             </button>

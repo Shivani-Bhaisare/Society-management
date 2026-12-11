@@ -19,6 +19,9 @@ import {
   CheckCircle2,
   Copy,
   BookOpen,
+  // ADDED: arrows for the pagination buttons
+  ChevronLeft,
+  ChevronRight,
 } from "lucide-react";
 import { Badge } from "@/Components/ui";
 // New journal entry form (drawer)
@@ -47,6 +50,13 @@ const item: Variants = {
     transition: { duration: 0.7, ease: EASE },
   },
 };
+
+/* ---------- Pagination ---------- */
+
+// ADDED: 10 entries per page, the 11th goes to the next page
+const PAGE_SIZE = 10;
+// ADDED: at most 10 page number buttons at a time
+const MAX_PAGE_BUTTONS = 10;
 
 /* ---------- Types ---------- */
 
@@ -157,6 +167,8 @@ function SectionTitle({ title, sub }: { title: string; sub: ReactNode }) {
 
 export default function AccountingPage() {
   const [query, setQuery] = useState("");
+  // ADDED: current page of the journal entries table
+  const [page, setPage] = useState(1);
   // Vouchers list in state, so a new journal entry can be added to the table
   const [vouchers, setVouchers] = useState<Voucher[]>(initialVouchers);
   // Add form open / close (true = form is visible)
@@ -180,6 +192,35 @@ export default function AccountingPage() {
       ),
     );
   }, [query, vouchers]);
+
+  // ADDED: total pages from the data: 10 rows fill one page, the rest moves to the next page
+  const totalPages = Math.max(1, Math.ceil(list.length / PAGE_SIZE));
+
+  // ADDED: keep the current page valid when the list gets shorter (search / API refresh)
+  useEffect(() => {
+    if (page > totalPages) setPage(totalPages);
+  }, [page, totalPages]);
+
+  // ADDED: only the 10 rows of the current page
+  const pageRows = list.slice((page - 1) * PAGE_SIZE, page * PAGE_SIZE);
+
+  // ADDED: page number buttons: at most 10 at a time, moving with the current page
+  const firstBtn = Math.max(
+    1,
+    Math.min(
+      page - Math.floor(MAX_PAGE_BUTTONS / 2),
+      totalPages - MAX_PAGE_BUTTONS + 1,
+    ),
+  );
+  const lastBtn = Math.min(totalPages, firstBtn + MAX_PAGE_BUTTONS - 1);
+  const pages = Array.from(
+    { length: lastBtn - firstBtn + 1 },
+    (_, i) => firstBtn + i,
+  );
+
+  // ADDED: "Showing X-Y of Z" numbers
+  const start = list.length ? (page - 1) * PAGE_SIZE + 1 : 0;
+  const end = Math.min(page * PAGE_SIZE, list.length);
 
   // Form Save -> new journal entry appears at the top of the table
   const handleSave = (data: JournalEntryPayload) => {
@@ -349,7 +390,11 @@ export default function AccountingPage() {
           <Search className="pointer-events-none absolute left-3 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-slate-500" />
           <input
             value={query}
-            onChange={(e) => setQuery(e.target.value)}
+            // CHANGED: a new search starts from page 1
+            onChange={(e) => {
+              setQuery(e.target.value);
+              setPage(1);
+            }}
             placeholder="Search by: Voucher, Ledger, Narration..."
             className={`${field} pl-9`}
           />
@@ -386,7 +431,8 @@ export default function AccountingPage() {
             </thead>
 
             <tbody>
-              {list.map((r) => (
+              {/* CHANGED: only the 10 rows of the current page */}
+              {pageRows.map((r) => (
                 <tr key={r.id} className="hover:bg-white/2">
                   {/* Voucher number + date */}
                   <td className={td}>
@@ -449,6 +495,49 @@ export default function AccountingPage() {
               )}
             </tbody>
           </table>
+        </div>
+
+        {/* ADDED: Pagination: 10 rows per page, pages grow with the data */}
+        <div className="mt-4 flex flex-col items-center justify-between gap-3 text-[11px] text-slate-400 sm:flex-row">
+          <span>
+            Showing {start}-{end} of {list.length} entries
+          </span>
+          <div className="flex flex-wrap items-center justify-center gap-1">
+            <button
+              type="button"
+              onClick={() => setPage((p) => Math.max(1, p - 1))}
+              disabled={page === 1}
+              aria-label="Previous page"
+              className="flex h-7 w-7 cursor-pointer items-center justify-center rounded-md border border-[#272D39] hover:bg-white/5 disabled:cursor-not-allowed disabled:opacity-40"
+            >
+              <ChevronLeft className="h-3.5 w-3.5" />
+            </button>
+
+            {pages.map((p) => (
+              <button
+                key={p}
+                type="button"
+                onClick={() => setPage(p)}
+                className={`h-7 min-w-7 cursor-pointer rounded-md border px-1.5 text-[11px] ${
+                  p === page
+                    ? "border-transparent bg-linear-to-br from-[#6C63FF] to-[#4DA3FF] font-semibold text-white"
+                    : "border-[#272D39] hover:bg-white/5"
+                }`}
+              >
+                {p}
+              </button>
+            ))}
+
+            <button
+              type="button"
+              onClick={() => setPage((p) => Math.min(totalPages, p + 1))}
+              disabled={page === totalPages}
+              aria-label="Next page"
+              className="flex h-7 w-7 cursor-pointer items-center justify-center rounded-md border border-[#272D39] hover:bg-white/5 disabled:cursor-not-allowed disabled:opacity-40"
+            >
+              <ChevronRight className="h-3.5 w-3.5" />
+            </button>
+          </div>
         </div>
       </motion.div>
 

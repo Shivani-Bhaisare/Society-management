@@ -12,7 +12,6 @@ import {
   Plus,
   MoreVertical,
   Eye,
-  BarChart3,
   XCircle,
   ChevronDown,
   ChevronLeft,
@@ -50,6 +49,11 @@ const item: Variants = {
     transition: { duration: 0.7, ease: EASE },
   },
 };
+
+/* ---------- Pagination (same as committee page) ---------- */
+
+const PAGE_SIZE = 10; // 10 polls per page, the 11th goes to the next page
+const MAX_PAGE_BUTTONS = 10; // at most 10 page number buttons at a time
 
 /* ---------- Types ---------- */
 
@@ -262,6 +266,8 @@ export default function DigitalVotingPage() {
   const [typeFilter, setTypeFilter] = useState("All Voting Type");
   const [statusFilter, setStatusFilter] = useState("All Status");
   const [query, setQuery] = useState("");
+  // Current page of the polls table
+  const [page, setPage] = useState(1);
   // Create Poll modal open / close state
   const [pollOpen, setPollOpen] = useState(false);
   // Filter modal open / close state
@@ -299,6 +305,35 @@ export default function DigitalVotingPage() {
 
   const historyCount = polls.filter((p) => p.status !== "Active").length;
 
+  // Total pages from the data: 10 rows fill one page, the rest moves to the next page
+  const totalPages = Math.max(1, Math.ceil(list.length / PAGE_SIZE));
+
+  // Keep the current page valid when the list gets shorter (search / API refresh)
+  useEffect(() => {
+    if (page > totalPages) setPage(totalPages);
+  }, [page, totalPages]);
+
+  // Only the 10 rows of the current page
+  const pageRows = list.slice((page - 1) * PAGE_SIZE, page * PAGE_SIZE);
+
+  // Page number buttons: at most 10 at a time, moving with the current page
+  const firstBtn = Math.max(
+    1,
+    Math.min(
+      page - Math.floor(MAX_PAGE_BUTTONS / 2),
+      totalPages - MAX_PAGE_BUTTONS + 1,
+    ),
+  );
+  const lastBtn = Math.min(totalPages, firstBtn + MAX_PAGE_BUTTONS - 1);
+  const pages = Array.from(
+    { length: lastBtn - firstBtn + 1 },
+    (_, i) => firstBtn + i,
+  );
+
+  // "Showing X-Y of Z" numbers
+  const start = list.length ? (page - 1) * PAGE_SIZE + 1 : 0;
+  const end = Math.min(page * PAGE_SIZE, list.length);
+
   // Close the action menu on outside click, scroll or resize
   useEffect(() => {
     if (!menu) return;
@@ -317,9 +352,9 @@ export default function DigitalVotingPage() {
     e.stopPropagation();
     if (menu?.id === id) return setMenu(null);
     const rect = e.currentTarget.getBoundingClientRect();
-    // Menu is ~170px wide and ~130px tall; flip up if there is no room below
+    // Menu is ~170px wide and ~80px tall; flip up if there is no room below
     const top =
-      rect.bottom + 130 > window.innerHeight ? rect.top - 130 : rect.bottom + 6;
+      rect.bottom + 80 > window.innerHeight ? rect.top - 80 : rect.bottom + 6;
     setMenu({ id, top, left: rect.right - 170 });
   };
 
@@ -466,7 +501,10 @@ export default function DigitalVotingPage() {
             <div className="flex shrink-0 items-center gap-4 text-[11px]">
               <button
                 type="button"
-                onClick={() => setView("records")}
+                onClick={() => {
+                  setView("records");
+                  setPage(1);
+                }}
                 className={`flex cursor-pointer items-center gap-1.5 border-b-2 pb-1 transition ${
                   view === "records"
                     ? "border-blue-500 text-blue-400"
@@ -480,7 +518,10 @@ export default function DigitalVotingPage() {
               </button>
               <button
                 type="button"
-                onClick={() => setView("history")}
+                onClick={() => {
+                  setView("history");
+                  setPage(1);
+                }}
                 className={`flex cursor-pointer items-center gap-1.5 border-b-2 pb-1 transition ${
                   view === "history"
                     ? "border-blue-500 text-blue-400"
@@ -502,19 +543,28 @@ export default function DigitalVotingPage() {
             <Search className="pointer-events-none absolute left-3 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-slate-500" />
             <input
               value={query}
-              onChange={(e) => setQuery(e.target.value)}
+              onChange={(e) => {
+                setQuery(e.target.value);
+                setPage(1); // new search starts from page 1
+              }}
               placeholder="Search Polls or Questions"
               className={`${field} pl-9`}
             />
           </div>
           <FilterSelect
             value={typeFilter}
-            onChange={setTypeFilter}
+            onChange={(v) => {
+              setTypeFilter(v);
+              setPage(1);
+            }}
             options={["All Voting Type", "Yes / No"]}
           />
           <FilterSelect
             value={statusFilter}
-            onChange={setStatusFilter}
+            onChange={(v) => {
+              setStatusFilter(v);
+              setPage(1);
+            }}
             options={["All Status", "Active", "Completed", "Cancelled"]}
           />
           <button
@@ -534,7 +584,10 @@ export default function DigitalVotingPage() {
               <button
                 key={t}
                 type="button"
-                onClick={() => setCategory(t)}
+                onClick={() => {
+                  setCategory(t);
+                  setPage(1);
+                }}
                 className={`shrink-0 cursor-pointer rounded-md border px-3 py-1 text-[11px] transition ${
                   category === t
                     ? "border-blue-600 bg-blue-600/15 text-blue-400"
@@ -561,7 +614,7 @@ export default function DigitalVotingPage() {
               </thead>
 
               <tbody>
-                {list.map((p) => (
+                {pageRows.map((p) => (
                   <tr key={p.id} className="hover:bg-white/2">
                     {/* Title + question */}
                     <td className={td}>
@@ -630,36 +683,45 @@ export default function DigitalVotingPage() {
             </table>
           </div>
 
-          {/* Pagination */}
-          <div className="mt-4 flex flex-col gap-3 text-[11px] text-slate-400 sm:flex-row sm:items-center sm:justify-between">
-            <span>Showing 1-{list.length} of 1,842 polls</span>
-            <div className="flex items-center gap-1">
+          {/* Pagination: 10 rows per page, pages grow with the data */}
+          <div className="mt-4 flex flex-col items-center justify-between gap-3 text-[11px] text-slate-400 sm:flex-row">
+            <span>
+              Showing {start}-{end} of {list.length} polls
+            </span>
+            <div className="flex flex-wrap items-center justify-center gap-1">
               <button
                 type="button"
+                onClick={() => setPage((p) => Math.max(1, p - 1))}
+                disabled={page === 1}
                 aria-label="Previous page"
-                className="flex h-6 w-6 cursor-pointer items-center justify-center rounded-md border border-[#272D39] hover:bg-white/5"
+                className="flex h-7 w-7 cursor-pointer items-center justify-center rounded-md border border-[#272D39] hover:bg-white/5 disabled:cursor-not-allowed disabled:opacity-40"
               >
-                <ChevronLeft className="h-3 w-3" />
+                <ChevronLeft className="h-3.5 w-3.5" />
               </button>
-              {["1", "2", "3", "4", "5", "...", "74"].map((n, i) => (
+
+              {pages.map((p) => (
                 <button
-                  key={`${n}-${i}`}
+                  key={p}
                   type="button"
-                  className={`flex h-6 min-w-6 cursor-pointer items-center justify-center rounded-md border px-1.5 ${
-                    n === "1"
-                      ? "border-blue-600 bg-blue-600 text-white"
+                  onClick={() => setPage(p)}
+                  className={`h-7 min-w-7 cursor-pointer rounded-md border px-1.5 text-[11px] ${
+                    p === page
+                      ? "border-transparent bg-linear-to-br from-[#6C63FF] to-[#4DA3FF] font-semibold text-white"
                       : "border-[#272D39] hover:bg-white/5"
                   }`}
                 >
-                  {n}
+                  {p}
                 </button>
               ))}
+
               <button
                 type="button"
+                onClick={() => setPage((p) => Math.min(totalPages, p + 1))}
+                disabled={page === totalPages}
                 aria-label="Next page"
-                className="flex h-6 w-6 cursor-pointer items-center justify-center rounded-md border border-[#272D39] hover:bg-white/5"
+                className="flex h-7 w-7 cursor-pointer items-center justify-center rounded-md border border-[#272D39] hover:bg-white/5 disabled:cursor-not-allowed disabled:opacity-40"
               >
-                <ChevronRight className="h-3 w-3" />
+                <ChevronRight className="h-3.5 w-3.5" />
               </button>
             </div>
           </div>
@@ -686,17 +748,6 @@ export default function DigitalVotingPage() {
           >
             <Eye className="h-3.5 w-3.5" />
             View Details
-          </button>
-
-          {/* View Interim Result - disabled when not allowed or poll is not active */}
-          <button
-            type="button"
-            disabled={!me.canInterim || menuPoll.status !== "Active"}
-            onClick={() => setMenu(null)}
-            className="flex w-full cursor-pointer items-center gap-2 rounded-md px-3 py-2 text-left text-xs font-medium text-slate-300 transition hover:bg-white/5 hover:text-white disabled:cursor-not-allowed disabled:text-slate-600 disabled:hover:bg-transparent disabled:hover:text-slate-600"
-          >
-            <BarChart3 className="h-3.5 w-3.5" />
-            View Interim Result
           </button>
 
           {/* Cancel Poll - president / secretary only, active polls only */}

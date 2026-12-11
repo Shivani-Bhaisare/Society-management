@@ -1,9 +1,10 @@
 "use client";
 
+// CHANGED: useRef is now used for the calendar outside click check
 import { useEffect, useRef, useState, type Dispatch, type ReactNode, type SetStateAction } from "react";
 import { createPortal } from "react-dom";
 import { motion, type Variants } from "framer-motion";
-import { Calendar, ListFilter, MoreVertical, Pencil, Plus, Search, X } from "lucide-react";
+import { Calendar, ChevronLeft, ChevronRight, ListFilter, MoreVertical, Pencil, Plus, Search, X } from "lucide-react";
 // Edit slot modal
 import EditSlotModal from "@/Components/EditSlotModal";
 // Configure slot modal
@@ -37,6 +38,11 @@ export const INITIAL_SLOTS: Slot[] = [
 ];
 
 const COLUMNS = ["Amenity", "Date", "Start Time", "End Time", "Capacity", "Booked Count", "Remaining", "Slot Status", "Action"];
+
+/* ---------- Pagination (same as committee page) ---------- */
+
+const PAGE_SIZE = 10; // 10 slots per page, the 11th goes to the next page
+const MAX_PAGE_BUTTONS = 10; // at most 10 page number buttons at a time
 
 /* ---------- Animation and styles (same as accounting page) ---------- */
 
@@ -74,6 +80,197 @@ function StatusBadge({ status }: { status: SlotStatus }) {
       <span className="h-1.5 w-1.5 rounded-full bg-current" />
       {status}
     </span>
+  );
+}
+
+/* ---------- ADDED: custom dark calendar for the Date filter ---------- */
+
+const MONTH_NAMES = [
+  "January", "February", "March", "April", "May", "June",
+  "July", "August", "September", "October", "November", "December",
+];
+const WEEK_DAYS = ["Mo", "Tu", "We", "Th", "Fr", "Sa", "Su"];
+
+// Build "YYYY-MM-DD" from numbers (no timezone shift)
+const toIso = (y: number, m: number, d: number) =>
+  `${y}-${String(m + 1).padStart(2, "0")}-${String(d).padStart(2, "0")}`;
+
+function DatePicker({
+  value,
+  onChange,
+  marked,
+}: {
+  value: string; // YYYY-MM-DD, empty = no date
+  onChange: (iso: string) => void;
+  marked: Set<string>; // dates that have slots (shown with a small dot)
+}) {
+  const [open, setOpen] = useState(false);
+  // Month shown in the calendar
+  const [view, setView] = useState(() => {
+    const base = value ? new Date(`${value}T00:00:00`) : new Date();
+    return { y: base.getFullYear(), m: base.getMonth() };
+  });
+  const wrapRef = useRef<HTMLDivElement>(null);
+
+  // Close on outside click or Esc
+  useEffect(() => {
+    if (!open) return;
+    const onDown = (e: MouseEvent) => {
+      if (wrapRef.current && !wrapRef.current.contains(e.target as Node)) setOpen(false);
+    };
+    const onKey = (e: KeyboardEvent) => e.key === "Escape" && setOpen(false);
+    document.addEventListener("mousedown", onDown);
+    window.addEventListener("keydown", onKey);
+    return () => {
+      document.removeEventListener("mousedown", onDown);
+      window.removeEventListener("keydown", onKey);
+    };
+  }, [open]);
+
+  // Open the calendar on the selected month (or this month)
+  const toggle = () => {
+    if (!open) {
+      const base = value ? new Date(`${value}T00:00:00`) : new Date();
+      setView({ y: base.getFullYear(), m: base.getMonth() });
+    }
+    setOpen((o) => !o);
+  };
+
+  // Move to the previous / next month
+  const shift = (step: number) =>
+    setView(({ y, m }) => {
+      const d = new Date(y, m + step, 1);
+      return { y: d.getFullYear(), m: d.getMonth() };
+    });
+
+  const now = new Date();
+  const todayIso = toIso(now.getFullYear(), now.getMonth(), now.getDate());
+
+  // Empty cells before day 1 (week starts on Monday) + all days of the month
+  const offset = (new Date(view.y, view.m, 1).getDay() + 6) % 7;
+  const daysInMonth = new Date(view.y, view.m + 1, 0).getDate();
+  const cells: (number | null)[] = [
+    ...Array.from({ length: offset }, () => null),
+    ...Array.from({ length: daysInMonth }, (_, i) => i + 1),
+  ];
+
+  const pick = (iso: string) => {
+    onChange(iso);
+    setOpen(false);
+  };
+
+  return (
+    <div ref={wrapRef} className="relative">
+      <button
+        type="button"
+        onClick={toggle}
+        aria-expanded={open}
+        className="flex w-full cursor-pointer items-center justify-center gap-2 whitespace-nowrap rounded-lg border border-[#272D39] px-4 py-2.5 text-xs text-slate-300 transition-colors hover:bg-white/5 active:scale-95"
+      >
+        <Calendar className="h-3.5 w-3.5 shrink-0" /> {value ? formatDate(value) : "Date"}
+        {value && (
+          <span
+            role="button"
+            aria-label="Clear date"
+            onClick={(e) => {
+              e.stopPropagation();
+              onChange("");
+            }}
+            className="ml-1 rounded text-slate-400 hover:text-white"
+          >
+            <X className="h-3 w-3" />
+          </span>
+        )}
+      </button>
+
+      {open && (
+        <div
+          role="dialog"
+          aria-label="Choose date"
+          className="absolute left-1/2 top-full z-30 mt-1 w-72 max-w-[calc(100vw-2rem)] -translate-x-1/2 rounded-xl border border-[#272D39] bg-[#10131A] p-3 shadow-2xl lg:left-auto lg:right-0 lg:translate-x-0"
+        >
+          {/* Month title + previous / next arrows */}
+          <div className="mb-2 flex items-center justify-between">
+            <button
+              type="button"
+              onClick={() => shift(-1)}
+              aria-label="Previous month"
+              className="flex h-7 w-7 cursor-pointer items-center justify-center rounded-md border border-[#272D39] text-slate-300 hover:bg-white/5 hover:text-white"
+            >
+              <ChevronLeft className="h-3.5 w-3.5" />
+            </button>
+            <p className="text-xs font-semibold text-white">
+              {MONTH_NAMES[view.m]} {view.y}
+            </p>
+            <button
+              type="button"
+              onClick={() => shift(1)}
+              aria-label="Next month"
+              className="flex h-7 w-7 cursor-pointer items-center justify-center rounded-md border border-[#272D39] text-slate-300 hover:bg-white/5 hover:text-white"
+            >
+              <ChevronRight className="h-3.5 w-3.5" />
+            </button>
+          </div>
+
+          {/* Week day names */}
+          <div className="grid grid-cols-7 text-center text-[10px] font-medium text-slate-500">
+            {WEEK_DAYS.map((d) => (
+              <span key={d} className="py-1.5">{d}</span>
+            ))}
+          </div>
+
+          {/* Days */}
+          <div className="grid grid-cols-7 gap-y-0.5 text-center">
+            {cells.map((d, i) => {
+              if (d === null) return <span key={`e-${i}`} />;
+              const iso = toIso(view.y, view.m, d);
+              const selected = iso === value;
+              const today = iso === todayIso;
+              return (
+                <button
+                  key={iso}
+                  type="button"
+                  onClick={() => pick(iso)}
+                  className={`relative mx-auto flex h-8 w-8 cursor-pointer items-center justify-center rounded-lg text-[11px] transition ${
+                    selected
+                      ? "bg-linear-to-br from-[#6C63FF] to-[#4DA3FF] font-semibold text-white"
+                      : today
+                        ? "border border-[#6C63FF] font-semibold text-[#A29CFF] hover:bg-white/5"
+                        : "text-slate-300 hover:bg-white/5 hover:text-white"
+                  }`}
+                >
+                  {d}
+                  {/* Small dot under dates that have slots */}
+                  {marked.has(iso) && (
+                    <span
+                      className={`absolute bottom-1 h-1 w-1 rounded-full ${selected ? "bg-white" : "bg-emerald-400"}`}
+                    />
+                  )}
+                </button>
+              );
+            })}
+          </div>
+
+          {/* Clear + Today */}
+          <div className="mt-2 flex items-center justify-between border-t border-[#272D39] pt-2 text-[11px] font-medium">
+            <button
+              type="button"
+              onClick={() => pick("")}
+              className="cursor-pointer text-slate-400 hover:text-white"
+            >
+              Clear
+            </button>
+            <button
+              type="button"
+              onClick={() => pick(todayIso)}
+              className="cursor-pointer text-[#A29CFF] hover:text-white"
+            >
+              Today
+            </button>
+          </div>
+        </div>
+      )}
+    </div>
   );
 }
 
@@ -136,11 +333,12 @@ export default function AmenitySlots({
   setSlots: Dispatch<SetStateAction<Slot[]>>;
 }) {
   const [query, setQuery] = useState("");
+  const [page, setPage] = useState(1);
   const [amenity, setAmenity] = useState("All Amenities");
   const [date, setDate] = useState(""); // YYYY-MM-DD, empty = all dates
   const [showFilters, setShowFilters] = useState(false);
   const [menu, setMenu] = useState<MenuState | null>(null);
-  const dateRef = useRef<HTMLInputElement>(null);
+  // REMOVED: dateRef (the native date input is replaced by the custom calendar)
   // Slot shown in the edit modal (null = closed)
   const [editingId, setEditingId] = useState<number | null>(null);
   const editing = slots.find((s) => s.id === editingId) ?? null;
@@ -150,6 +348,9 @@ export default function AmenitySlots({
   // Amenity filter options (built from the data)
   const amenities = ["All Amenities", ...Array.from(new Set(slots.map((s) => s.amenity)))];
 
+  // ADDED: dates that have slots (the calendar shows a dot under them)
+  const slotDates = new Set(slots.map((s) => s.date));
+
   // Search by amenity name or date + amenity filter + date filter
   const q = query.trim().toLowerCase();
   const list = slots.filter(
@@ -158,6 +359,29 @@ export default function AmenitySlots({
       (!date || s.date === date) &&
       (!q || [s.amenity, formatDate(s.date)].some((v) => v.toLowerCase().includes(q))),
   );
+
+  // Total pages from the data: 10 rows fill one page, the rest moves to the next page
+  const totalPages = Math.max(1, Math.ceil(list.length / PAGE_SIZE));
+
+  // Keep the current page valid when the list gets shorter (search / API refresh)
+  useEffect(() => {
+    if (page > totalPages) setPage(totalPages);
+  }, [page, totalPages]);
+
+  // Only the 10 rows of the current page
+  const pageRows = list.slice((page - 1) * PAGE_SIZE, page * PAGE_SIZE);
+
+  // Page number buttons: at most 10 at a time, moving with the current page
+  const firstBtn = Math.max(
+    1,
+    Math.min(page - Math.floor(MAX_PAGE_BUTTONS / 2), totalPages - MAX_PAGE_BUTTONS + 1),
+  );
+  const lastBtn = Math.min(totalPages, firstBtn + MAX_PAGE_BUTTONS - 1);
+  const pages = Array.from({ length: lastBtn - firstBtn + 1 }, (_, i) => firstBtn + i);
+
+  // "Showing X-Y of Z" numbers
+  const start = list.length ? (page - 1) * PAGE_SIZE + 1 : 0;
+  const end = Math.min(page * PAGE_SIZE, list.length);
 
   // Slot used by the open menu
   const menuSlot = slots.find((s) => s.id === menu?.id);
@@ -213,6 +437,7 @@ export default function AmenitySlots({
     setQuery("");
     setAmenity("All Amenities");
     setDate("");
+    setPage(1);
   };
 
   return (
@@ -237,7 +462,10 @@ export default function AmenitySlots({
           <Search className="pointer-events-none absolute left-3 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-slate-500" />
           <input
             value={query}
-            onChange={(e) => setQuery(e.target.value)}
+            onChange={(e) => {
+              setQuery(e.target.value);
+              setPage(1); // new search starts from page 1
+            }}
             placeholder="Search by Booking ID Resident Flat..."
             aria-label="Search slots"
             className="w-full rounded-lg border border-[#272D39] bg-[#10131A] py-2 pl-9 pr-3 text-xs text-slate-200 outline-none placeholder:text-slate-500 focus:border-[#A29CFF]/60"
@@ -264,6 +492,7 @@ export default function AmenitySlots({
                     onClick={() => {
                       setAmenity(a);
                       setShowFilters(false);
+                      setPage(1);
                     }}
                     className={`block w-full cursor-pointer px-3 py-2 text-left text-[11px] hover:bg-white/5 ${amenity === a ? "font-semibold text-[#A29CFF]" : "text-slate-300"}`}
                   >
@@ -274,39 +503,15 @@ export default function AmenitySlots({
             )}
           </div>
 
-          {/* Date filter (opens the browser date picker) */}
-          <div className="relative">
-            <button
-              type="button"
-              onClick={() => dateRef.current?.showPicker?.()}
-              className="flex w-full cursor-pointer items-center justify-center gap-2 whitespace-nowrap rounded-lg border border-[#272D39] px-4 py-2.5 text-xs text-slate-300 transition-colors hover:bg-white/5 active:scale-95"
-            >
-              <Calendar className="h-3.5 w-3.5 shrink-0" /> {date ? formatDate(date) : "Date"}
-              {date && (
-                <span
-                  role="button"
-                  aria-label="Clear date"
-                  onClick={(e) => {
-                    e.stopPropagation();
-                    setDate("");
-                  }}
-                  className="ml-1 rounded text-slate-400 hover:text-white"
-                >
-                  <X className="h-3 w-3" />
-                </span>
-              )}
-            </button>
-            {/* Hidden native date input, only used for the picker */}
-            <input
-              ref={dateRef}
-              type="date"
-              value={date}
-              onChange={(e) => setDate(e.target.value)}
-              aria-label="Filter by date"
-              tabIndex={-1}
-              className="pointer-events-none absolute inset-0 h-full w-full opacity-0 scheme-dark"
-            />
-          </div>
+          {/* CHANGED: Date filter now uses the custom dark calendar instead of the native date picker */}
+          <DatePicker
+            value={date}
+            onChange={(iso) => {
+              setDate(iso);
+              setPage(1);
+            }}
+            marked={slotDates}
+          />
 
           {/* Opens the configure slot form */}
           <button
@@ -342,7 +547,7 @@ export default function AmenitySlots({
                 </tr>
               </thead>
               <tbody>
-                {list.map((s) => (
+                {pageRows.map((s) => (
                   <tr key={s.id} className="border-b border-[#272D39] font-semibold transition-colors last:border-0 hover:bg-white/3">
                     {/* Amenity text is aligned to the start */}
                     <td className="max-w-28 py-3 pl-5 pr-2 text-left">{s.amenity}</td>
@@ -362,7 +567,7 @@ export default function AmenitySlots({
 
           {/* Cards: mobile */}
           <div className="flex flex-col gap-3 md:hidden">
-            {list.map((s) => (
+            {pageRows.map((s) => (
               <article key={s.id} className={`${CARD} p-3`}>
                 <div className="flex items-start gap-2.5">
                   <div className="min-w-0 flex-1">
@@ -381,6 +586,49 @@ export default function AmenitySlots({
                 </div>
               </article>
             ))}
+          </div>
+
+          {/* Pagination: 10 rows per page, pages grow with the data */}
+          <div className={`${CARD} mt-3 flex flex-col items-center justify-between gap-3 p-3 text-[11px] text-slate-400 sm:flex-row`}>
+            <span>
+              Showing {start}-{end} of {list.length} slots
+            </span>
+            <div className="flex flex-wrap items-center justify-center gap-1">
+              <button
+                type="button"
+                onClick={() => setPage((p) => Math.max(1, p - 1))}
+                disabled={page === 1}
+                aria-label="Previous page"
+                className="flex h-7 w-7 cursor-pointer items-center justify-center rounded-md border border-[#272D39] hover:bg-white/5 disabled:cursor-not-allowed disabled:opacity-40"
+              >
+                <ChevronLeft className="h-3.5 w-3.5" />
+              </button>
+
+              {pages.map((p) => (
+                <button
+                  key={p}
+                  type="button"
+                  onClick={() => setPage(p)}
+                  className={`h-7 min-w-7 cursor-pointer rounded-md border px-1.5 text-[11px] ${
+                    p === page
+                      ? "border-transparent bg-linear-to-br from-[#6C63FF] to-[#4DA3FF] font-semibold text-white"
+                      : "border-[#272D39] hover:bg-white/5"
+                  }`}
+                >
+                  {p}
+                </button>
+              ))}
+
+              <button
+                type="button"
+                onClick={() => setPage((p) => Math.min(totalPages, p + 1))}
+                disabled={page === totalPages}
+                aria-label="Next page"
+                className="flex h-7 w-7 cursor-pointer items-center justify-center rounded-md border border-[#272D39] hover:bg-white/5 disabled:cursor-not-allowed disabled:opacity-40"
+              >
+                <ChevronRight className="h-3.5 w-3.5" />
+              </button>
+            </div>
           </div>
         </motion.div>
       )}

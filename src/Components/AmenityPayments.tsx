@@ -1,8 +1,10 @@
 "use client";
 
-import { useState, type ReactNode } from "react";
+// CHANGED: useEffect added for the page check
+import { useEffect, useState, type ReactNode } from "react";
 import { motion, type Variants } from "framer-motion";
-import { ChevronLeft, ChevronRight, Plus, Search } from "lucide-react";
+// CHANGED: Plus icon removed (Add Pricing button is removed)
+import { ChevronLeft, ChevronRight, Search } from "lucide-react";
 
 /* ---------- Types ---------- */
 
@@ -41,8 +43,12 @@ const SUMMARY: { label: string; value: string; status: PaymentStatus }[] = [
 
 const COLUMNS = ["Transaction ID", "Booking ID", "Resident", "Amenity", "Amount", "Payment Date", "Method", "Status"];
 
-// Rows shown on one page
-const PAGE_SIZE = 5;
+/* ---------- Pagination ---------- */
+
+// CHANGED: 10 payments per page, the 11th goes to the next page (same as committee page)
+const PAGE_SIZE = 10;
+// ADDED: at most 10 page number buttons at a time
+const MAX_PAGE_BUTTONS = 10;
 
 /* ---------- Animation and styles (same as AmenityApprovals) ---------- */
 
@@ -78,56 +84,6 @@ const money = (n: number) => `₹${n.toLocaleString("en-IN")}`;
 // Empty values are shown as "--"
 const dash = (v: string) => v || "--";
 
-/* ---------- Pagination ---------- */
-
-// Builds page numbers like: 1 2 3 4 5 … 74
-function pageList(current: number, total: number): (number | "…")[] {
-  if (total <= 6) return Array.from({ length: total }, (_, i) => i + 1);
-  if (current <= 3) return [1, 2, 3, 4, 5, "…", total];
-  if (current >= total - 2) return [1, "…", total - 4, total - 3, total - 2, total - 1, total];
-  return [1, "…", current - 1, current, current + 1, "…", total];
-}
-
-function Pagination({
-  page,
-  pages,
-  onChange,
-}: {
-  page: number;
-  pages: number;
-  onChange: (p: number) => void;
-}) {
-  const nav =
-    "flex h-6 w-6 cursor-pointer items-center justify-center rounded-md bg-white text-black transition hover:opacity-90 active:scale-95 disabled:cursor-not-allowed disabled:opacity-40";
-
-  return (
-    <div className="flex items-center gap-1.5">
-      <button type="button" aria-label="Previous page" disabled={page === 1} onClick={() => onChange(page - 1)} className={nav}>
-        <ChevronLeft className="h-3.5 w-3.5" />
-      </button>
-      {pageList(page, pages).map((p, i) =>
-        p === "…" ? (
-          <span key={`dots-${i}`} className="px-1 text-[11px] text-slate-500">…</span>
-        ) : (
-          <button
-            key={p}
-            type="button"
-            onClick={() => onChange(p)}
-            className={`flex h-6 min-w-6 cursor-pointer items-center justify-center rounded-md px-1.5 text-[11px] font-semibold transition ${
-              p === page ? "bg-[#3B82F6] text-white" : "text-slate-400 hover:bg-white/5 hover:text-white"
-            }`}
-          >
-            {p}
-          </button>
-        ),
-      )}
-      <button type="button" aria-label="Next page" disabled={page === pages} onClick={() => onChange(page + 1)} className={nav}>
-        <ChevronRight className="h-3.5 w-3.5" />
-      </button>
-    </div>
-  );
-}
-
 /* ---------- Payments tab ---------- */
 
 export default function AmenityPayments({
@@ -148,15 +104,34 @@ export default function AmenityPayments({
       [p.transactionId, p.bookingId, p.resident, p.flat, p.amenity].some((v) => v.toLowerCase().includes(q)),
   );
 
-  // Pagination values (page is clamped in case the list gets shorter)
-  const pages = Math.max(1, Math.ceil(list.length / PAGE_SIZE));
-  const current = Math.min(page, pages);
-  const start = (current - 1) * PAGE_SIZE;
-  const visible = list.slice(start, start + PAGE_SIZE);
+  // CHANGED: total pages from the data: 10 rows fill one page, the rest moves to the next page
+  const totalPages = Math.max(1, Math.ceil(list.length / PAGE_SIZE));
 
-  // "Showing 1–5 of 5 payments"
-  const showing =
-    list.length === 0 ? "No payments" : `Showing ${start + 1}–${start + visible.length} of ${list.length} payments`;
+  // ADDED: keep the current page valid when the list gets shorter (search / API refresh)
+  useEffect(() => {
+    if (page > totalPages) setPage(totalPages);
+  }, [page, totalPages]);
+
+  // CHANGED: only the 10 rows of the current page
+  const visible = list.slice((page - 1) * PAGE_SIZE, page * PAGE_SIZE);
+
+  // ADDED: page number buttons: at most 10 at a time, moving with the current page
+  const firstBtn = Math.max(
+    1,
+    Math.min(
+      page - Math.floor(MAX_PAGE_BUTTONS / 2),
+      totalPages - MAX_PAGE_BUTTONS + 1,
+    ),
+  );
+  const lastBtn = Math.min(totalPages, firstBtn + MAX_PAGE_BUTTONS - 1);
+  const pages = Array.from(
+    { length: lastBtn - firstBtn + 1 },
+    (_, i) => firstBtn + i,
+  );
+
+  // ADDED: "Showing X-Y of Z" numbers
+  const start = list.length ? (page - 1) * PAGE_SIZE + 1 : 0;
+  const end = Math.min(page * PAGE_SIZE, list.length);
 
   return (
     <>
@@ -190,14 +165,7 @@ export default function AmenityPayments({
           />
         </div>
 
-        {/* Greyed out button, same as the design */}
-        <button
-          type="button"
-          disabled
-          className="flex shrink-0 cursor-not-allowed items-center justify-center gap-2 rounded-lg border border-[#272D39] px-4 py-2.5 text-xs text-slate-300 opacity-40"
-        >
-          <Plus className="h-3.5 w-3.5" /> Add Pricing
-        </button>
+        {/* REMOVED: the greyed out "Add Pricing" button */}
       </motion.div>
 
       {tabs}
@@ -277,10 +245,47 @@ export default function AmenityPayments({
             ))}
           </div>
 
-          {/* Footer: count text + pagination */}
-          <div className="mt-3 flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
-            <p className="text-[10px] text-slate-400">{showing}</p>
-            <Pagination page={current} pages={pages} onChange={setPage} />
+          {/* CHANGED: Pagination (same as committee page): 10 rows per page, pages grow with the data */}
+          <div className="mt-4 flex flex-col items-center justify-between gap-3 text-[11px] text-slate-400 sm:flex-row">
+            <span>
+              Showing {start}-{end} of {list.length} payments
+            </span>
+            <div className="flex flex-wrap items-center justify-center gap-1">
+              <button
+                type="button"
+                onClick={() => setPage((p) => Math.max(1, p - 1))}
+                disabled={page === 1}
+                aria-label="Previous page"
+                className="flex h-7 w-7 cursor-pointer items-center justify-center rounded-md border border-[#272D39] hover:bg-white/5 disabled:cursor-not-allowed disabled:opacity-40"
+              >
+                <ChevronLeft className="h-3.5 w-3.5" />
+              </button>
+
+              {pages.map((p) => (
+                <button
+                  key={p}
+                  type="button"
+                  onClick={() => setPage(p)}
+                  className={`h-7 min-w-7 cursor-pointer rounded-md border px-1.5 text-[11px] ${
+                    p === page
+                      ? "border-transparent bg-linear-to-br from-[#6C63FF] to-[#4DA3FF] font-semibold text-white"
+                      : "border-[#272D39] hover:bg-white/5"
+                  }`}
+                >
+                  {p}
+                </button>
+              ))}
+
+              <button
+                type="button"
+                onClick={() => setPage((p) => Math.min(totalPages, p + 1))}
+                disabled={page === totalPages}
+                aria-label="Next page"
+                className="flex h-7 w-7 cursor-pointer items-center justify-center rounded-md border border-[#272D39] hover:bg-white/5 disabled:cursor-not-allowed disabled:opacity-40"
+              >
+                <ChevronRight className="h-3.5 w-3.5" />
+              </button>
+            </div>
           </div>
         </motion.div>
       )}

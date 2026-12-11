@@ -57,6 +57,11 @@ const item: Variants = {
   },
 };
 
+/* ---------- Pagination ---------- */
+
+const PAGE_SIZE = 10; // 10 members per page, the 11th goes to the next page
+const MAX_PAGE_BUTTONS = 10; // at most 10 page number buttons at a time
+
 /* ---------- Photos (files from the public folder) ---------- */
 
 // Change the file names here if you want a different photo for a person.
@@ -356,6 +361,32 @@ export default function CommitteePage() {
     );
   }, [query, members]);
 
+  // Total pages from the data: 10 rows fill one page, the rest moves to the next page
+  const totalPages = Math.max(1, Math.ceil(list.length / PAGE_SIZE));
+
+  // Keep the current page valid when the list gets shorter (search / API refresh)
+  useEffect(() => {
+    if (page > totalPages) setPage(totalPages);
+  }, [page, totalPages]);
+
+  // Only the 10 rows of the current page
+  const pageRows = list.slice((page - 1) * PAGE_SIZE, page * PAGE_SIZE);
+
+  // Page number buttons: at most 10 at a time, moving with the current page
+  const firstBtn = Math.max(
+    1,
+    Math.min(page - Math.floor(MAX_PAGE_BUTTONS / 2), totalPages - MAX_PAGE_BUTTONS + 1),
+  );
+  const lastBtn = Math.min(totalPages, firstBtn + MAX_PAGE_BUTTONS - 1);
+  const pages = Array.from(
+    { length: lastBtn - firstBtn + 1 },
+    (_, i) => firstBtn + i,
+  );
+
+  // "Showing X-Y of Z" numbers
+  const start = list.length ? (page - 1) * PAGE_SIZE + 1 : 0;
+  const end = Math.min(page * PAGE_SIZE, list.length);
+
   // Form Save -> new member appears at the top of the table
   const handleSave = (data: CommitteeMemberPayload) => {
     const shown = data.responsibilities.slice(0, 2);
@@ -447,8 +478,6 @@ export default function CommitteePage() {
       rect.bottom + 230 > window.innerHeight ? rect.top - 230 : rect.bottom + 6;
     setMenu({ id, top, left: rect.right - 170 });
   };
-
-  const pages = [1, 2, 3, 4, 5];
 
   return (
     <div className="mx-auto flex w-full max-w-350 flex-col gap-4">
@@ -612,7 +641,10 @@ export default function CommitteePage() {
           <Search className="pointer-events-none absolute left-3 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-slate-500" />
           <input
             value={query}
-            onChange={(e) => setQuery(e.target.value)}
+            onChange={(e) => {
+              setQuery(e.target.value);
+              setPage(1); // new search starts from page 1
+            }}
             placeholder="Search by name, designation, unit, responsibility, committee ID..."
             className={`${field} pl-9`}
           />
@@ -651,7 +683,7 @@ export default function CommitteePage() {
               </thead>
 
               <tbody>
-                {list.map((m, i) => (
+                {pageRows.map((m, i) => (
                   <tr key={m.id} className="hover:bg-white/2">
                     {/* Committee member */}
                     <td className={td}>
@@ -758,15 +790,18 @@ export default function CommitteePage() {
             </table>
           </div>
 
-          {/* Pagination */}
+          {/* Pagination: 10 rows per page, pages grow with the data */}
           <div className="mt-4 flex flex-col items-center justify-between gap-3 text-[11px] text-slate-400 sm:flex-row">
-            <span>Showing 1-{list.length} of 100 members</span>
-            <div className="flex items-center gap-1">
+            <span>
+              Showing {start}-{end} of {list.length} members
+            </span>
+            <div className="flex flex-wrap items-center justify-center gap-1">
               <button
                 type="button"
                 onClick={() => setPage((p) => Math.max(1, p - 1))}
+                disabled={page === 1}
                 aria-label="Previous page"
-                className="flex h-7 w-7 cursor-pointer items-center justify-center rounded-md border border-[#272D39] hover:bg-white/5"
+                className="flex h-7 w-7 cursor-pointer items-center justify-center rounded-md border border-[#272D39] hover:bg-white/5 disabled:cursor-not-allowed disabled:opacity-40"
               >
                 <ChevronLeft className="h-3.5 w-3.5" />
               </button>
@@ -776,7 +811,7 @@ export default function CommitteePage() {
                   key={p}
                   type="button"
                   onClick={() => setPage(p)}
-                  className={`h-7 w-7 cursor-pointer rounded-md border text-[11px] ${
+                  className={`h-7 min-w-7 cursor-pointer rounded-md border px-1.5 text-[11px] ${
                     p === page
                       ? "border-transparent bg-linear-to-br from-[#6C63FF] to-[#4DA3FF] font-semibold text-white"
                       : "border-[#272D39] hover:bg-white/5"
@@ -786,25 +821,12 @@ export default function CommitteePage() {
                 </button>
               ))}
 
-              <span className="px-1 text-slate-500">..</span>
-
               <button
                 type="button"
-                onClick={() => setPage(74)}
-                className={`h-7 min-w-7 cursor-pointer rounded-md border px-1.5 text-[11px] ${
-                  page === 74
-                    ? "border-transparent bg-linear-to-br from-[#6C63FF] to-[#4DA3FF] font-semibold text-white"
-                    : "border-[#272D39] hover:bg-white/5"
-                }`}
-              >
-                74
-              </button>
-
-              <button
-                type="button"
-                onClick={() => setPage((p) => Math.min(74, p + 1))}
+                onClick={() => setPage((p) => Math.min(totalPages, p + 1))}
+                disabled={page === totalPages}
                 aria-label="Next page"
-                className="flex h-7 w-7 cursor-pointer items-center justify-center rounded-md border border-[#272D39] hover:bg-white/5"
+                className="flex h-7 w-7 cursor-pointer items-center justify-center rounded-md border border-[#272D39] hover:bg-white/5 disabled:cursor-not-allowed disabled:opacity-40"
               >
                 <ChevronRight className="h-3.5 w-3.5" />
               </button>

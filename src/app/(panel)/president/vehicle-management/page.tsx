@@ -47,6 +47,11 @@ const item: Variants = {
   },
 };
 
+/* ---------- Pagination ---------- */
+
+const PAGE_SIZE = 10; // 10 vehicles per page, the 11th goes to the next page
+const MAX_PAGE_BUTTONS = 10; // at most 10 page number buttons at a time
+
 /* ---------- Types ---------- */
 
 type VehicleType = "Two Wheeler" | "Four Wheeler";
@@ -252,6 +257,32 @@ export default function VehicleManagementPage() {
     );
   }, [query, vehicles]);
 
+  // CHANGED: total pages from the data: 10 rows fill one page, the rest moves to the next page
+  const totalPages = Math.max(1, Math.ceil(list.length / PAGE_SIZE));
+
+  // ADDED: keep the current page valid when the list gets shorter (search / API refresh)
+  useEffect(() => {
+    if (page > totalPages) setPage(totalPages);
+  }, [page, totalPages]);
+
+  // ADDED: only the 10 rows of the current page
+  const pageRows = list.slice((page - 1) * PAGE_SIZE, page * PAGE_SIZE);
+
+  // CHANGED: page number buttons: at most 10 at a time, moving with the current page
+  const firstBtn = Math.max(
+    1,
+    Math.min(page - Math.floor(MAX_PAGE_BUTTONS / 2), totalPages - MAX_PAGE_BUTTONS + 1),
+  );
+  const lastBtn = Math.min(totalPages, firstBtn + MAX_PAGE_BUTTONS - 1);
+  const pages = Array.from(
+    { length: lastBtn - firstBtn + 1 },
+    (_, i) => firstBtn + i,
+  );
+
+  // ADDED: "Showing X-Y of Z" numbers
+  const start = list.length ? (page - 1) * PAGE_SIZE + 1 : 0;
+  const end = Math.min(page * PAGE_SIZE, list.length);
+
   // Close the action menu on outside click, scroll or resize
   useEffect(() => {
     if (!menu) return;
@@ -289,8 +320,6 @@ export default function VehicleManagementPage() {
     if (key === "edit") setEditOpen(true);
     setMenu(null);
   };
-
-  const pages = [1, 2, 3, 4, 5];
 
   return (
     <div className="mx-auto flex w-full max-w-350 flex-col gap-4">
@@ -381,7 +410,11 @@ export default function VehicleManagementPage() {
             <Search className="pointer-events-none absolute left-3 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-slate-500" />
             <input
               value={query}
-              onChange={(e) => setQuery(e.target.value)}
+              // CHANGED: a new search starts from page 1
+              onChange={(e) => {
+                setQuery(e.target.value);
+                setPage(1);
+              }}
               placeholder="Search by Vehicle Number, Resident Name, Flat..."
               className={`${field} pl-9`}
             />
@@ -416,7 +449,8 @@ export default function VehicleManagementPage() {
               </thead>
 
               <tbody>
-                {list.map((v) => (
+                {/* CHANGED: only the 10 rows of the current page */}
+                {pageRows.map((v) => (
                   <tr key={v.id} className="hover:bg-white/2">
                     {/* Vehicle number (orange accent) */}
                     <td className={`${td} font-semibold text-orange-400`}>
@@ -482,15 +516,18 @@ export default function VehicleManagementPage() {
             </table>
           </div>
 
-          {/* Pagination */}
+          {/* CHANGED: Pagination (same as committee page): 10 rows per page, pages grow with the data */}
           <div className="mt-4 flex flex-col items-center justify-between gap-3 text-[11px] text-slate-400 sm:flex-row">
-            <span>Showing 1-{list.length} of 1,842 vehicles</span>
-            <div className="flex items-center gap-1">
+            <span>
+              Showing {start}-{end} of {list.length} vehicles
+            </span>
+            <div className="flex flex-wrap items-center justify-center gap-1">
               <button
                 type="button"
                 onClick={() => setPage((p) => Math.max(1, p - 1))}
+                disabled={page === 1}
                 aria-label="Previous page"
-                className="flex h-7 w-7 cursor-pointer items-center justify-center rounded-md border border-[#272D39] hover:bg-white/5"
+                className="flex h-7 w-7 cursor-pointer items-center justify-center rounded-md border border-[#272D39] hover:bg-white/5 disabled:cursor-not-allowed disabled:opacity-40"
               >
                 <ChevronLeft className="h-3.5 w-3.5" />
               </button>
@@ -500,7 +537,7 @@ export default function VehicleManagementPage() {
                   key={p}
                   type="button"
                   onClick={() => setPage(p)}
-                  className={`h-7 w-7 cursor-pointer rounded-md border text-[11px] ${
+                  className={`h-7 min-w-7 cursor-pointer rounded-md border px-1.5 text-[11px] ${
                     p === page
                       ? "border-transparent bg-linear-to-br from-[#6C63FF] to-[#4DA3FF] font-semibold text-white"
                       : "border-[#272D39] hover:bg-white/5"
@@ -510,25 +547,12 @@ export default function VehicleManagementPage() {
                 </button>
               ))}
 
-              <span className="px-1 text-slate-500">..</span>
-
               <button
                 type="button"
-                onClick={() => setPage(74)}
-                className={`h-7 min-w-7 cursor-pointer rounded-md border px-1.5 text-[11px] ${
-                  page === 74
-                    ? "border-transparent bg-linear-to-br from-[#6C63FF] to-[#4DA3FF] font-semibold text-white"
-                    : "border-[#272D39] hover:bg-white/5"
-                }`}
-              >
-                74
-              </button>
-
-              <button
-                type="button"
-                onClick={() => setPage((p) => Math.min(74, p + 1))}
+                onClick={() => setPage((p) => Math.min(totalPages, p + 1))}
+                disabled={page === totalPages}
                 aria-label="Next page"
-                className="flex h-7 w-7 cursor-pointer items-center justify-center rounded-md border border-[#272D39] hover:bg-white/5"
+                className="flex h-7 w-7 cursor-pointer items-center justify-center rounded-md border border-[#272D39] hover:bg-white/5 disabled:cursor-not-allowed disabled:opacity-40"
               >
                 <ChevronRight className="h-3.5 w-3.5" />
               </button>

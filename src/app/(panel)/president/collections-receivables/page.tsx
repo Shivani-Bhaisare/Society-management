@@ -32,6 +32,11 @@ import ViewReceivableDetailsModal, {
 } from "@/Components/ViewReceivableDetailsModal";
 // Record Payment drawer (opens from the "Record Payment" button in the header)
 import RecordPaymentDrawer from "@/Components/RecordPaymentDrawer";
+// ADDED: Filter modal + its types (change the path if your file is in another folder)
+import FilterCollectionReceivablesModal, {
+  type CollectionReceivablesFilterValues,
+  EMPTY_COLLECTION_RECEIVABLES_FILTERS,
+} from "@/Components/FilterCollectionReceivablesModal";
 
 /* ---------- Animation (same as accounting page) ---------- */
 
@@ -52,6 +57,13 @@ const item: Variants = {
     transition: { duration: 0.7, ease: EASE },
   },
 };
+
+/* ---------- Pagination ---------- */
+
+// ADDED: 10 rows per page, the 11th goes to the next page
+const PAGE_SIZE = 10;
+// ADDED: at most 10 page number buttons at a time
+const MAX_PAGE_BUTTONS = 10;
 
 /* ---------- Types ---------- */
 
@@ -114,6 +126,9 @@ const receivables: Receivable[] = [
   { id: 4, resident: "Amit Sharma", unit: "Unit D-104", tower: "Tower D", invoice: "INV-202568", amount: "₹18,589", paid: "₹0", outstanding: "₹589", dueDate: "Sep 28 2026", daysOverdue: "--", status: "Not Yet Due" },
   { id: 5, resident: "Amit Sharma", unit: "Unit E-105", tower: "Tower E", invoice: "INV-202598", amount: "₹18,589", paid: "₹780", outstanding: "₹8,589", dueDate: "Sep 15 2026", daysOverdue: "--", status: "Not Yet Due" },
 ];
+
+// ADDED: tower options for the Filter modal, taken from the table data
+const TOWER_OPTIONS = Array.from(new Set(receivables.map((r) => r.tower)));
 
 // Outstanding aging buckets (amount in rupees, used for the segmented bar)
 const aging = [
@@ -188,6 +203,26 @@ const inr = (n: number) => `₹${n.toLocaleString("en-IN")}`;
 
 // Convert a rupee string like "₹1,589" to a number (1589)
 const toNumber = (s: string) => Number(s.replace(/[^\d]/g, "")) || 0;
+
+// ADDED: collection status of a row (used by the "Collection Status" filter)
+const collectionStatusOf = (r: Receivable) => {
+  if (r.status === "Overdue") return "Overdue";
+  const paid = toNumber(r.paid);
+  const outstanding = toNumber(r.outstanding);
+  if (outstanding === 0) return "Paid";
+  if (paid > 0) return "Partially Paid";
+  return "Unpaid";
+};
+
+// ADDED: receivable (aging) status of a row (used by the "Receivable Status" filter)
+const receivableStatusOf = (r: Receivable) => {
+  const days = Number(r.daysOverdue);
+  if (r.status !== "Overdue" || !days) return "Current";
+  if (days <= 30) return "0-30 Days";
+  if (days <= 60) return "31-60 Days";
+  if (days <= 90) return "61-90 Days";
+  return "90+ Days";
+};
 
 // Convert a table row into the shape the View Details popup needs.
 // Email, phone, history and reminders are demo values until the API provides them.
@@ -269,6 +304,13 @@ function SectionTitle({
 export default function CollectionsReceivablesPage() {
   const [query, setQuery] = useState("");
   const [range, setRange] = useState(6);
+  // ADDED: current page of the receivables table
+  const [page, setPage] = useState(1);
+  // ADDED: open / close state + applied values of the Filter modal
+  const [filterOpen, setFilterOpen] = useState(false);
+  const [filters, setFilters] = useState<CollectionReceivablesFilterValues>(
+    EMPTY_COLLECTION_RECEIVABLES_FILTERS,
+  );
   // Row selected for the Send Reminder drawer (null = closed)
   const [reminderRow, setReminderRow] = useState<Receivable | null>(null);
   // Row selected for the View Details popup (null = closed)
@@ -282,16 +324,49 @@ export default function CollectionsReceivablesPage() {
     left: number;
   } | null>(null);
 
-  // Search by resident, unit, tower, invoice or status
+  // CHANGED: filter by the Filter modal values, then search by resident, unit, tower, invoice or status
   const list = useMemo(() => {
     const q = query.trim().toLowerCase();
-    if (!q) return receivables;
-    return receivables.filter((r) =>
-      [r.resident, r.unit, r.tower, r.invoice, r.status].some((v) =>
+    return receivables.filter((r) => {
+      if (filters.tower && r.tower !== filters.tower) return false;
+      if (filters.collectionStatus && collectionStatusOf(r) !== filters.collectionStatus) return false;
+      if (filters.receivableStatus && receivableStatusOf(r) !== filters.receivableStatus) return false;
+      // TODO: filter by filters.billingPeriod when the API sends the billing date
+      if (!q) return true;
+      return [r.resident, r.unit, r.tower, r.invoice, r.status].some((v) =>
         v.toLowerCase().includes(q),
-      ),
-    );
-  }, [query]);
+      );
+    });
+  }, [query, filters]);
+
+  // ADDED: total pages (10 rows fill one page)
+  const totalPages = Math.max(1, Math.ceil(list.length / PAGE_SIZE));
+
+  // ADDED: keep the current page valid when the list gets shorter (search / filter / API refresh)
+  useEffect(() => {
+    if (page > totalPages) setPage(totalPages);
+  }, [page, totalPages]);
+
+  // ADDED: only the 10 rows of the current page
+  const pageRows = list.slice((page - 1) * PAGE_SIZE, page * PAGE_SIZE);
+
+  // ADDED: page number buttons, at most 10 at a time, moving with the current page
+  const firstBtn = Math.max(
+    1,
+    Math.min(
+      page - Math.floor(MAX_PAGE_BUTTONS / 2),
+      totalPages - MAX_PAGE_BUTTONS + 1,
+    ),
+  );
+  const lastBtn = Math.min(totalPages, firstBtn + MAX_PAGE_BUTTONS - 1);
+  const pages = Array.from(
+    { length: lastBtn - firstBtn + 1 },
+    (_, i) => firstBtn + i,
+  );
+
+  // ADDED: "Showing X-Y of Z" numbers
+  const start = list.length ? (page - 1) * PAGE_SIZE + 1 : 0;
+  const end = Math.min(page * PAGE_SIZE, list.length);
 
   // Latest N months for the chart
   const chartData = useMemo(() => trend.slice(-range), [range]);
@@ -526,12 +601,21 @@ export default function CollectionsReceivablesPage() {
             <Search className="pointer-events-none absolute left-3 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-slate-500" />
             <input
               value={query}
-              onChange={(e) => setQuery(e.target.value)}
+              // CHANGED: a new search starts from page 1
+              onChange={(e) => {
+                setQuery(e.target.value);
+                setPage(1);
+              }}
               placeholder="Search by: Resident, Invoice, Tower..."
               className={`${field} pl-9`}
             />
           </div>
-          <button type="button" className={outlineBtn}>
+          <button
+            type="button"
+            // CHANGED: opens the Filter modal
+            onClick={() => setFilterOpen(true)}
+            className={outlineBtn}
+          >
             <SlidersHorizontal className="h-3.5 w-3.5" /> Filters
           </button>
         </div>
@@ -556,7 +640,8 @@ export default function CollectionsReceivablesPage() {
               </thead>
 
               <tbody>
-                {list.map((r) => (
+                {/* CHANGED: only the 10 rows of the current page */}
+                {pageRows.map((r) => (
                   <tr key={r.id} className="hover:bg-white/2">
                     {/* Resident + unit */}
                     <td className={td}>
@@ -625,36 +710,45 @@ export default function CollectionsReceivablesPage() {
             </table>
           </div>
 
-          {/* Pagination */}
-          <div className="mt-4 flex flex-col gap-3 text-[11px] text-slate-400 sm:flex-row sm:items-center sm:justify-between">
-            <span>Showing 1-{list.length} of 1,842 residents</span>
-            <div className="flex items-center gap-1">
+          {/* CHANGED: Pagination (same as the parking page): 10 rows per page, pages grow with the data */}
+          <div className="mt-4 flex flex-col items-center justify-between gap-3 text-[11px] text-slate-400 sm:flex-row">
+            <span>
+              Showing {start}-{end} of {list.length} residents
+            </span>
+            <div className="flex flex-wrap items-center justify-center gap-1">
               <button
                 type="button"
+                onClick={() => setPage((p) => Math.max(1, p - 1))}
+                disabled={page === 1}
                 aria-label="Previous page"
-                className="flex h-6 w-6 cursor-pointer items-center justify-center rounded-md border border-[#272D39] hover:bg-white/5"
+                className="flex h-7 w-7 cursor-pointer items-center justify-center rounded-md border border-[#272D39] hover:bg-white/5 disabled:cursor-not-allowed disabled:opacity-40"
               >
-                <ChevronLeft className="h-3 w-3" />
+                <ChevronLeft className="h-3.5 w-3.5" />
               </button>
-              {["1", "2", "3", "4", "5", "...", "74"].map((p, i) => (
+
+              {pages.map((p) => (
                 <button
-                  key={`${p}-${i}`}
+                  key={p}
                   type="button"
-                  className={`flex h-6 min-w-6 cursor-pointer items-center justify-center rounded-md border px-1.5 ${
-                    p === "1"
-                      ? "border-blue-600 bg-blue-600 text-white"
+                  onClick={() => setPage(p)}
+                  className={`h-7 min-w-7 cursor-pointer rounded-md border px-1.5 text-[11px] ${
+                    p === page
+                      ? "border-transparent bg-linear-to-br from-[#6C63FF] to-[#4DA3FF] font-semibold text-white"
                       : "border-[#272D39] hover:bg-white/5"
                   }`}
                 >
                   {p}
                 </button>
               ))}
+
               <button
                 type="button"
+                onClick={() => setPage((p) => Math.min(totalPages, p + 1))}
+                disabled={page === totalPages}
                 aria-label="Next page"
-                className="flex h-6 w-6 cursor-pointer items-center justify-center rounded-md border border-[#272D39] hover:bg-white/5"
+                className="flex h-7 w-7 cursor-pointer items-center justify-center rounded-md border border-[#272D39] hover:bg-white/5 disabled:cursor-not-allowed disabled:opacity-40"
               >
-                <ChevronRight className="h-3 w-3" />
+                <ChevronRight className="h-3.5 w-3.5" />
               </button>
             </div>
           </div>
@@ -838,6 +932,19 @@ export default function CollectionsReceivablesPage() {
         onClose={() => setRecordOpen(false)}
         onRecord={(data) => console.log("Payment recorded:", data)}
         onSaveDraft={(data) => console.log("Payment draft saved:", data)}
+      />
+
+      {/* ADDED: Filter modal */}
+      <FilterCollectionReceivablesModal
+        open={filterOpen}
+        onClose={() => setFilterOpen(false)}
+        initial={filters}
+        towers={TOWER_OPTIONS}
+        onApply={(data) => {
+          // TODO: call the API with these filters here
+          setFilters(data);
+          setPage(1);
+        }}
       />
     </div>
   );

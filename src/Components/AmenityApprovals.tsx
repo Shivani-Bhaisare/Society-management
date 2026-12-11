@@ -9,7 +9,6 @@ import {
   CircleCheck,
   Eye,
   MoreVertical,
-  Plus,
   Search,
   X,
 } from "lucide-react";
@@ -44,8 +43,10 @@ export const INITIAL_APPROVALS: Approval[] = [
 
 const COLUMNS = ["Booking ID", "Resident", "Flat", "Amenity", "Booking Date", "Time Slot", "Guests", "Amount", "Status", "Requested", "Action"];
 
-// Rows shown on one page
-const PAGE_SIZE = 5;
+/* ---------- Pagination (same as committee page) ---------- */
+
+const PAGE_SIZE = 10; // 10 requests per page, the 11th goes to the next page
+const MAX_PAGE_BUTTONS = 10; // at most 10 page number buttons at a time
 
 /* ---------- Animation and styles (same as AmenityBookings) ---------- */
 
@@ -137,56 +138,6 @@ function ActionMenu({
   );
 }
 
-/* ---------- Pagination ---------- */
-
-// Builds page numbers like: 1 2 3 4 5 … 74
-function pageList(current: number, total: number): (number | "…")[] {
-  if (total <= 6) return Array.from({ length: total }, (_, i) => i + 1);
-  if (current <= 3) return [1, 2, 3, 4, 5, "…", total];
-  if (current >= total - 2) return [1, "…", total - 4, total - 3, total - 2, total - 1, total];
-  return [1, "…", current - 1, current, current + 1, "…", total];
-}
-
-function Pagination({
-  page,
-  pages,
-  onChange,
-}: {
-  page: number;
-  pages: number;
-  onChange: (p: number) => void;
-}) {
-  const nav =
-    "flex h-6 w-6 cursor-pointer items-center justify-center rounded-md bg-white text-black transition hover:opacity-90 active:scale-95 disabled:cursor-not-allowed disabled:opacity-40";
-
-  return (
-    <div className="flex items-center gap-1.5">
-      <button type="button" aria-label="Previous page" disabled={page === 1} onClick={() => onChange(page - 1)} className={nav}>
-        <ChevronLeft className="h-3.5 w-3.5" />
-      </button>
-      {pageList(page, pages).map((p, i) =>
-        p === "…" ? (
-          <span key={`dots-${i}`} className="px-1 text-[11px] text-slate-500">…</span>
-        ) : (
-          <button
-            key={p}
-            type="button"
-            onClick={() => onChange(p)}
-            className={`flex h-6 min-w-6 cursor-pointer items-center justify-center rounded-md px-1.5 text-[11px] font-semibold transition ${
-              p === page ? "bg-[#3B82F6] text-white" : "text-slate-400 hover:bg-white/5 hover:text-white"
-            }`}
-          >
-            {p}
-          </button>
-        ),
-      )}
-      <button type="button" aria-label="Next page" disabled={page === pages} onClick={() => onChange(page + 1)} className={nav}>
-        <ChevronRight className="h-3.5 w-3.5" />
-      </button>
-    </div>
-  );
-}
-
 /* ---------- Approvals tab ---------- */
 
 export default function AmenityApprovals({
@@ -210,11 +161,28 @@ export default function AmenityApprovals({
     (a) => !q || [a.bookingId, a.resident, a.flat, a.amenity].some((v) => v.toLowerCase().includes(q)),
   );
 
-  // Pagination values (page is clamped in case the list gets shorter)
-  const pages = Math.max(1, Math.ceil(list.length / PAGE_SIZE));
-  const current = Math.min(page, pages);
-  const start = (current - 1) * PAGE_SIZE;
-  const visible = list.slice(start, start + PAGE_SIZE);
+  // Total pages from the data: 10 rows fill one page, the rest moves to the next page
+  const totalPages = Math.max(1, Math.ceil(list.length / PAGE_SIZE));
+
+  // Keep the current page valid when the list gets shorter (search / API refresh)
+  useEffect(() => {
+    if (page > totalPages) setPage(totalPages);
+  }, [page, totalPages]);
+
+  // Only the 10 rows of the current page
+  const pageRows = list.slice((page - 1) * PAGE_SIZE, page * PAGE_SIZE);
+
+  // Page number buttons: at most 10 at a time, moving with the current page
+  const firstBtn = Math.max(
+    1,
+    Math.min(page - Math.floor(MAX_PAGE_BUTTONS / 2), totalPages - MAX_PAGE_BUTTONS + 1),
+  );
+  const lastBtn = Math.min(totalPages, firstBtn + MAX_PAGE_BUTTONS - 1);
+  const pages = Array.from({ length: lastBtn - firstBtn + 1 }, (_, i) => firstBtn + i);
+
+  // "Showing X-Y of Z" numbers
+  const start = list.length ? (page - 1) * PAGE_SIZE + 1 : 0;
+  const end = Math.min(page * PAGE_SIZE, list.length);
 
   // Row used by the open menu
   const menuRow = approvals.find((a) => a.id === menu?.id);
@@ -244,10 +212,6 @@ export default function AmenityApprovals({
       <MoreVertical className="h-3.5 w-3.5" />
     </button>
   );
-
-  // "Showing 1–5 of 5 requests"
-  const showing =
-    list.length === 0 ? "No requests" : `Showing ${start + 1}–${start + visible.length} of ${list.length} requests`;
 
   return (
     <>
@@ -280,15 +244,6 @@ export default function AmenityApprovals({
             className="w-full rounded-lg border border-[#272D39] bg-[#10131A] py-2 pl-9 pr-3 text-xs text-slate-200 outline-none placeholder:text-slate-500 focus:border-[#A29CFF]/60"
           />
         </div>
-
-        {/* Greyed out button, same as the design */}
-        <button
-          type="button"
-          disabled
-          className="flex shrink-0 cursor-not-allowed items-center justify-center gap-2 rounded-lg border border-[#272D39] px-4 py-2.5 text-xs text-slate-300 opacity-40"
-        >
-          <Plus className="h-3.5 w-3.5" /> Add Pricing
-        </button>
       </motion.div>
 
       {tabs}
@@ -308,7 +263,7 @@ export default function AmenityApprovals({
                 </tr>
               </thead>
               <tbody>
-                {visible.map((a) => (
+                {pageRows.map((a) => (
                   <tr key={a.id} className="border-b border-[#272D39] font-semibold transition-colors last:border-0 hover:bg-white/3">
                     <td className="whitespace-nowrap px-2 py-3">{a.bookingId}</td>
                     <td className="px-2">
@@ -333,7 +288,7 @@ export default function AmenityApprovals({
 
           {/* Cards: mobile */}
           <div className="flex flex-col gap-3 md:hidden">
-            {visible.map((a) => (
+            {pageRows.map((a) => (
               <article key={a.id} className={`${CARD} p-3`}>
                 <div className="flex items-start gap-2.5">
                   <div className="min-w-0 flex-1">
@@ -357,10 +312,47 @@ export default function AmenityApprovals({
             ))}
           </div>
 
-          {/* Footer: count text + pagination */}
-          <div className="mt-3 flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
-            <p className="text-[10px] text-slate-400">{showing}</p>
-            <Pagination page={current} pages={pages} onChange={setPage} />
+          {/* Pagination: 10 rows per page, pages grow with the data */}
+          <div className={`${CARD} mt-3 flex flex-col items-center justify-between gap-3 p-3 text-[11px] text-slate-400 sm:flex-row`}>
+            <span>
+              Showing {start}-{end} of {list.length} requests
+            </span>
+            <div className="flex flex-wrap items-center justify-center gap-1">
+              <button
+                type="button"
+                onClick={() => setPage((p) => Math.max(1, p - 1))}
+                disabled={page === 1}
+                aria-label="Previous page"
+                className="flex h-7 w-7 cursor-pointer items-center justify-center rounded-md border border-[#272D39] hover:bg-white/5 disabled:cursor-not-allowed disabled:opacity-40"
+              >
+                <ChevronLeft className="h-3.5 w-3.5" />
+              </button>
+
+              {pages.map((p) => (
+                <button
+                  key={p}
+                  type="button"
+                  onClick={() => setPage(p)}
+                  className={`h-7 min-w-7 cursor-pointer rounded-md border px-1.5 text-[11px] ${
+                    p === page
+                      ? "border-transparent bg-linear-to-br from-[#6C63FF] to-[#4DA3FF] font-semibold text-white"
+                      : "border-[#272D39] hover:bg-white/5"
+                  }`}
+                >
+                  {p}
+                </button>
+              ))}
+
+              <button
+                type="button"
+                onClick={() => setPage((p) => Math.min(totalPages, p + 1))}
+                disabled={page === totalPages}
+                aria-label="Next page"
+                className="flex h-7 w-7 cursor-pointer items-center justify-center rounded-md border border-[#272D39] hover:bg-white/5 disabled:cursor-not-allowed disabled:opacity-40"
+              >
+                <ChevronRight className="h-3.5 w-3.5" />
+              </button>
+            </div>
           </div>
         </motion.div>
       )}

@@ -28,6 +28,11 @@ import {
 import AddNewComplaintDrawer from "@/Components/AddNewComplaintDrawer";
 // ADDED: import the View Details modal
 import ViewComplaintDetailsModal from "@/Components/ViewComplaintDetailsModal";
+// ADDED: import the Filter modal + its types
+import FilterComplaintsModal, {
+  type ComplaintFilterValues,
+  EMPTY_COMPLAINT_FILTERS,
+} from "@/Components/FilterComplaintsModal";
 
 /* ---------- Animation (same as accounting page) ---------- */
 
@@ -48,6 +53,13 @@ const item: Variants = {
     transition: { duration: 0.7, ease: EASE },
   },
 };
+
+/* ---------- Pagination ---------- */
+
+// ADDED: 10 complaints per page, the 11th goes to the next page
+const PAGE_SIZE = 10;
+// ADDED: at most 10 page number buttons at a time
+const MAX_PAGE_BUTTONS = 10;
 
 /* ---------- Types ---------- */
 
@@ -280,11 +292,18 @@ function SectionTitle({
 
 export default function ComplaintsHelpdeskPage() {
   const [query, setQuery] = useState("");
+  // ADDED: current page of the complaints table
+  const [page, setPage] = useState(1);
   // ADDED: controls whether the Add Complaint drawer is open
   const [formOpen, setFormOpen] = useState(false);
   // ADDED: View Details modal (open flag + selected complaint, kept separate so the close animation plays)
   const [detailsOpen, setDetailsOpen] = useState(false);
   const [selected, setSelected] = useState<Complaint | null>(null);
+  // ADDED: Filter modal (open flag + applied filter values)
+  const [filterOpen, setFilterOpen] = useState(false);
+  const [filters, setFilters] = useState<ComplaintFilterValues>(
+    EMPTY_COMPLAINT_FILTERS,
+  );
   // Open action menu (fixed position so the table scroll area never clips it)
   const [menu, setMenu] = useState<{
     id: number;
@@ -293,11 +312,16 @@ export default function ComplaintsHelpdeskPage() {
   } | null>(null);
 
   // Search by code, title, category, resident, assignee, priority or status
+  // CHANGED: also applies the values from the Filter modal ("" = no filter)
   const list = useMemo(() => {
     const q = query.trim().toLowerCase();
-    if (!q) return complaints;
-    return complaints.filter((r) =>
-      [
+    return complaints.filter((r) => {
+      if (filters.status && r.status !== filters.status) return false;
+      if (filters.category && r.category !== filters.category) return false;
+      if (filters.priority && r.priority !== filters.priority) return false;
+      if (filters.staff && r.assignedTo !== filters.staff) return false;
+      if (!q) return true;
+      return [
         r.code,
         r.title,
         r.category,
@@ -306,9 +330,38 @@ export default function ComplaintsHelpdeskPage() {
         r.assignedTo,
         r.priority,
         r.status,
-      ].some((v) => v.toLowerCase().includes(q)),
-    );
-  }, [query]);
+      ].some((v) => v.toLowerCase().includes(q));
+    });
+  }, [query, filters]);
+
+  // ADDED: total pages from the data: 10 rows fill one page, the rest moves to the next page
+  const totalPages = Math.max(1, Math.ceil(list.length / PAGE_SIZE));
+
+  // ADDED: keep the current page valid when the list gets shorter (search / filter / API refresh)
+  useEffect(() => {
+    if (page > totalPages) setPage(totalPages);
+  }, [page, totalPages]);
+
+  // ADDED: only the 10 rows of the current page
+  const pageRows = list.slice((page - 1) * PAGE_SIZE, page * PAGE_SIZE);
+
+  // ADDED: page number buttons: at most 10 at a time, moving with the current page
+  const firstBtn = Math.max(
+    1,
+    Math.min(
+      page - Math.floor(MAX_PAGE_BUTTONS / 2),
+      totalPages - MAX_PAGE_BUTTONS + 1,
+    ),
+  );
+  const lastBtn = Math.min(totalPages, firstBtn + MAX_PAGE_BUTTONS - 1);
+  const pages = Array.from(
+    { length: lastBtn - firstBtn + 1 },
+    (_, i) => firstBtn + i,
+  );
+
+  // ADDED: "Showing X-Y of Z" numbers
+  const start = list.length ? (page - 1) * PAGE_SIZE + 1 : 0;
+  const end = Math.min(page * PAGE_SIZE, list.length);
 
   // Total of all overview counts (used for the segmented progress bar)
   const overviewTotal = overview.reduce((sum, o) => sum + Number(o.value), 0);
@@ -501,12 +554,21 @@ export default function ComplaintsHelpdeskPage() {
             <Search className="pointer-events-none absolute left-3 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-slate-500" />
             <input
               value={query}
-              onChange={(e) => setQuery(e.target.value)}
+              // CHANGED: a new search starts from page 1
+              onChange={(e) => {
+                setQuery(e.target.value);
+                setPage(1);
+              }}
               placeholder="Search by: Complaint, Resident, Category..."
               className={`${field} pl-9`}
             />
           </div>
-          <button type="button" className={outlineBtn}>
+          {/* ADDED: onClick opens the Filter modal */}
+          <button
+            type="button"
+            onClick={() => setFilterOpen(true)}
+            className={outlineBtn}
+          >
             <SlidersHorizontal className="h-3.5 w-3.5" /> Filters
           </button>
         </div>
@@ -530,7 +592,8 @@ export default function ComplaintsHelpdeskPage() {
               </thead>
 
               <tbody>
-                {list.map((r) => (
+                {/* CHANGED: only the 10 rows of the current page */}
+                {pageRows.map((r) => (
                   <tr key={r.id} className="hover:bg-white/2">
                     {/* Complaint code + title */}
                     <td className={td}>
@@ -612,36 +675,45 @@ export default function ComplaintsHelpdeskPage() {
             </table>
           </div>
 
-          {/* Pagination */}
-          <div className="mt-4 flex flex-col gap-3 text-[11px] text-slate-400 sm:flex-row sm:items-center sm:justify-between">
-            <span>Showing 1-{list.length} of 1,842 complaints</span>
-            <div className="flex items-center gap-1">
+          {/* CHANGED: Pagination: 10 rows per page, pages grow with the data */}
+          <div className="mt-4 flex flex-col items-center justify-between gap-3 text-[11px] text-slate-400 sm:flex-row">
+            <span>
+              Showing {start}-{end} of {list.length} complaints
+            </span>
+            <div className="flex flex-wrap items-center justify-center gap-1">
               <button
                 type="button"
+                onClick={() => setPage((p) => Math.max(1, p - 1))}
+                disabled={page === 1}
                 aria-label="Previous page"
-                className="flex h-6 w-6 cursor-pointer items-center justify-center rounded-md border border-[#272D39] hover:bg-white/5"
+                className="flex h-7 w-7 cursor-pointer items-center justify-center rounded-md border border-[#272D39] hover:bg-white/5 disabled:cursor-not-allowed disabled:opacity-40"
               >
-                <ChevronLeft className="h-3 w-3" />
+                <ChevronLeft className="h-3.5 w-3.5" />
               </button>
-              {["1", "2", "3", "4", "5", "...", "74"].map((p, i) => (
+
+              {pages.map((p) => (
                 <button
-                  key={`${p}-${i}`}
+                  key={p}
                   type="button"
-                  className={`flex h-6 min-w-6 cursor-pointer items-center justify-center rounded-md border px-1.5 ${
-                    p === "1"
-                      ? "border-blue-600 bg-blue-600 text-white"
+                  onClick={() => setPage(p)}
+                  className={`h-7 min-w-7 cursor-pointer rounded-md border px-1.5 text-[11px] ${
+                    p === page
+                      ? "border-transparent bg-linear-to-br from-[#6C63FF] to-[#4DA3FF] font-semibold text-white"
                       : "border-[#272D39] hover:bg-white/5"
                   }`}
                 >
                   {p}
                 </button>
               ))}
+
               <button
                 type="button"
+                onClick={() => setPage((p) => Math.min(totalPages, p + 1))}
+                disabled={page === totalPages}
                 aria-label="Next page"
-                className="flex h-6 w-6 cursor-pointer items-center justify-center rounded-md border border-[#272D39] hover:bg-white/5"
+                className="flex h-7 w-7 cursor-pointer items-center justify-center rounded-md border border-[#272D39] hover:bg-white/5 disabled:cursor-not-allowed disabled:opacity-40"
               >
-                <ChevronRight className="h-3 w-3" />
+                <ChevronRight className="h-3.5 w-3.5" />
               </button>
             </div>
           </div>
@@ -693,6 +765,17 @@ export default function ComplaintsHelpdeskPage() {
         onClose={() => setDetailsOpen(false)}
         data={selected}
         onResolve={(d) => console.log("resolve", d)}
+      />
+
+      {/* ADDED: Filter modal (opens when filterOpen is true) */}
+      <FilterComplaintsModal
+        open={filterOpen}
+        onClose={() => setFilterOpen(false)}
+        initial={filters}
+        onApply={(data) => {
+          setFilters(data);
+          setPage(1); // new filters start from page 1
+        }}
       />
     </div>
   );

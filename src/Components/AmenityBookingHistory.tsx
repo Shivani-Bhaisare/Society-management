@@ -3,7 +3,8 @@
 import { useEffect, useState, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import { motion, type Variants } from "framer-motion";
-import { ChevronLeft, ChevronRight, Eye, ListFilter, MoreVertical, Plus, Search } from "lucide-react";
+// CHANGED: Plus icon removed (Add Pricing button is removed)
+import { ChevronLeft, ChevronRight, Eye, ListFilter, MoreVertical, Search } from "lucide-react";
 import ViewBookingHistoryModal, { SAMPLE_BOOKING_HISTORY, type BookingHistoryDetails } from "@/Components/ViewBookingHistoryModal";
 import FilterBookingHistoryModal from "@/Components/FilterBookingHistoryModal";
 
@@ -46,7 +47,11 @@ const HISTORY: HistoryBooking[] = [
 ];
 
 const COLUMNS = ["Booking ID", "Amenity", "Resident", "Flat", "Date", "Time Slot", "Amount", "Payment", "Status", "Action"];
-const PAGE_SIZE = 8;
+
+// CHANGED: 10 bookings per page, the 11th goes to the next page (same as committee page)
+const PAGE_SIZE = 10;
+// ADDED: at most 10 page number buttons at a time
+const MAX_PAGE_BUTTONS = 10;
 
 /* ---------- Animation and styles ---------- */
 
@@ -150,11 +155,10 @@ function ActionMenu({ menu, onView, onClose }: { menu: MenuState; onView: () => 
 export default function AmenityBookingHistory({
   tabs,
   bookings = HISTORY,
-  onAddPricing,
 }: {
   tabs: ReactNode; // tab bar from the page (shown between search and table)
   bookings?: HistoryBooking[];
-  onAddPricing?: () => void; // opens the pricing form from the page
+  // REMOVED: onAddPricing prop (Add Pricing button is removed)
 }) {
   const [query, setQuery] = useState("");
   const [filters, setFilters] = useState<HistoryFilters>(EMPTY_HISTORY_FILTERS);
@@ -175,16 +179,34 @@ export default function AmenityBookingHistory({
       (!filters.toDate || b.date <= filters.toDate),
   );
 
-  // Pagination
+  // CHANGED: total pages from the data: 10 rows fill one page, the rest moves to the next page
   const totalPages = Math.max(1, Math.ceil(list.length / PAGE_SIZE));
-  const current = Math.min(page, totalPages);
-  const start = (current - 1) * PAGE_SIZE;
-  const rows = list.slice(start, start + PAGE_SIZE);
 
-  // Page numbers: first, last and neighbours of the current page, with "..." in gaps
-  const pages = Array.from({ length: totalPages }, (_, i) => i + 1)
-    .filter((n) => n === 1 || n === totalPages || Math.abs(n - current) <= 1)
-    .flatMap((n, i, arr) => (i > 0 && n - arr[i - 1] > 1 ? ["gap-" + n, n] : [n]));
+  // ADDED: keep the current page valid when the list gets shorter (search / filter / API refresh)
+  useEffect(() => {
+    if (page > totalPages) setPage(totalPages);
+  }, [page, totalPages]);
+
+  // CHANGED: only the 10 rows of the current page
+  const rows = list.slice((page - 1) * PAGE_SIZE, page * PAGE_SIZE);
+
+  // ADDED: page number buttons: at most 10 at a time, moving with the current page
+  const firstBtn = Math.max(
+    1,
+    Math.min(
+      page - Math.floor(MAX_PAGE_BUTTONS / 2),
+      totalPages - MAX_PAGE_BUTTONS + 1,
+    ),
+  );
+  const lastBtn = Math.min(totalPages, firstBtn + MAX_PAGE_BUTTONS - 1);
+  const pages = Array.from(
+    { length: lastBtn - firstBtn + 1 },
+    (_, i) => firstBtn + i,
+  );
+
+  // ADDED: "Showing X-Y of Z" numbers
+  const start = list.length ? (page - 1) * PAGE_SIZE + 1 : 0;
+  const end = Math.min(page * PAGE_SIZE, list.length);
 
   const activeFilters = Object.values(filters).filter(Boolean).length;
   const viewing = bookings.find((b) => b.id === viewingId);
@@ -208,8 +230,6 @@ export default function AmenityBookingHistory({
     </button>
   );
 
-  const pageButton = "inline-flex h-7 min-w-7 cursor-pointer items-center justify-center rounded-md px-2 text-[11px] disabled:cursor-not-allowed disabled:opacity-40";
-
   return (
     <>
       {/* Section heading */}
@@ -218,7 +238,7 @@ export default function AmenityBookingHistory({
         <p className="mt-0.5 text-[11px] text-slate-400">Past and closed reservations are retained for record — they cannot be deleted.</p>
       </motion.div>
 
-      {/* Search, add pricing and filters */}
+      {/* CHANGED: Search and filters (Add Pricing button removed) */}
       <motion.div
         variants={item}
         initial="hidden"
@@ -240,23 +260,15 @@ export default function AmenityBookingHistory({
           />
         </div>
 
-        <div className="grid grid-cols-2 gap-2 sm:flex sm:shrink-0">
-          <button
-            type="button"
-            onClick={onAddPricing}
-            className="flex cursor-pointer items-center justify-center gap-2 rounded-lg border border-[#272D39] px-4 py-2.5 text-xs text-slate-300 transition-colors hover:bg-white/5 active:scale-95"
-          >
-            <Plus className="h-3.5 w-3.5" /> Add Pricing
-          </button>
-          <button
-            type="button"
-            onClick={() => setShowFilters(true)}
-            aria-expanded={showFilters}
-            className="flex cursor-pointer items-center justify-center gap-2 rounded-lg border border-[#272D39] px-4 py-2.5 text-xs text-slate-300 transition-colors hover:bg-white/5 active:scale-95"
-          >
-            <ListFilter className="h-3.5 w-3.5" /> Filters{activeFilters > 0 && ` (${activeFilters})`}
-          </button>
-        </div>
+        {/* REMOVED: the "Add Pricing" button */}
+        <button
+          type="button"
+          onClick={() => setShowFilters(true)}
+          aria-expanded={showFilters}
+          className="flex shrink-0 cursor-pointer items-center justify-center gap-2 rounded-lg border border-[#272D39] px-4 py-2.5 text-xs text-slate-300 transition-colors hover:bg-white/5 active:scale-95"
+        >
+          <ListFilter className="h-3.5 w-3.5" /> Filters{activeFilters > 0 && ` (${activeFilters})`}
+        </button>
       </motion.div>
 
       {tabs}
@@ -323,34 +335,47 @@ export default function AmenityBookingHistory({
             ))}
           </div>
 
-          {/* Pagination */}
-          <div className="mt-3 flex flex-col items-center gap-3 sm:flex-row sm:justify-between">
-            <p className="text-[11px] text-slate-400">
-              Showing <b className="text-slate-200">{start + 1}–{start + rows.length}</b> of <b className="text-slate-200">{list.length.toLocaleString("en-IN")}</b> bookings
-            </p>
-            <nav aria-label="Pagination" className="flex items-center gap-1">
-              <button type="button" aria-label="Previous page" disabled={current === 1} onClick={() => setPage(current - 1)} className={`${pageButton} bg-white text-slate-700`}>
+          {/* CHANGED: Pagination (same as committee page): 10 rows per page, pages grow with the data */}
+          <div className="mt-4 flex flex-col items-center justify-between gap-3 text-[11px] text-slate-400 sm:flex-row">
+            <span>
+              Showing {start}-{end} of {list.length} bookings
+            </span>
+            <div className="flex flex-wrap items-center justify-center gap-1">
+              <button
+                type="button"
+                onClick={() => setPage((p) => Math.max(1, p - 1))}
+                disabled={page === 1}
+                aria-label="Previous page"
+                className="flex h-7 w-7 cursor-pointer items-center justify-center rounded-md border border-[#272D39] hover:bg-white/5 disabled:cursor-not-allowed disabled:opacity-40"
+              >
                 <ChevronLeft className="h-3.5 w-3.5" />
               </button>
-              {pages.map((n) =>
-                typeof n === "number" ? (
-                  <button
-                    key={n}
-                    type="button"
-                    aria-current={n === current ? "page" : undefined}
-                    onClick={() => setPage(n)}
-                    className={`${pageButton} ${n === current ? "bg-[#155DFC] text-white" : "text-slate-400 hover:bg-white/5"}`}
-                  >
-                    {n}
-                  </button>
-                ) : (
-                  <span key={n} className="px-1 text-[11px] text-slate-500">…</span>
-                ),
-              )}
-              <button type="button" aria-label="Next page" disabled={current === totalPages} onClick={() => setPage(current + 1)} className={`${pageButton} bg-white text-slate-700`}>
+
+              {pages.map((p) => (
+                <button
+                  key={p}
+                  type="button"
+                  onClick={() => setPage(p)}
+                  className={`h-7 min-w-7 cursor-pointer rounded-md border px-1.5 text-[11px] ${
+                    p === page
+                      ? "border-transparent bg-linear-to-br from-[#6C63FF] to-[#4DA3FF] font-semibold text-white"
+                      : "border-[#272D39] hover:bg-white/5"
+                  }`}
+                >
+                  {p}
+                </button>
+              ))}
+
+              <button
+                type="button"
+                onClick={() => setPage((p) => Math.min(totalPages, p + 1))}
+                disabled={page === totalPages}
+                aria-label="Next page"
+                className="flex h-7 w-7 cursor-pointer items-center justify-center rounded-md border border-[#272D39] hover:bg-white/5 disabled:cursor-not-allowed disabled:opacity-40"
+              >
                 <ChevronRight className="h-3.5 w-3.5" />
               </button>
-            </nav>
+            </div>
           </div>
         </motion.div>
       )}
