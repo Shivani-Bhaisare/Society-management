@@ -55,7 +55,8 @@ const STATS = [
 const COLUMNS = [
   "Document Name", "Category", "Linked To", "Uploaded By", "Uploaded Date", "File Size", "Action",
 ];
-const PAGE_SIZE = 8;
+const PAGE_SIZE = 10; // 10 rows per page, the 11th goes to the next page
+const MAX_PAGE_BUTTONS = 10; // at most 10 page number buttons at a time
 
 // Today as "03-Dec-2026" (same format as the table dates)
 const formatDate = () =>
@@ -149,7 +150,7 @@ function CategoryPill({ text }: { text: string }) {
 type MenuState = { id: number; top: number; left: number };
 
 const MENU_ITEM =
-  "flex w-full cursor-pointer items-center gap-2 rounded-md px-3 py-2 text-left text-xs font-medium text-slate-300 hover:bg-white/5 hover:text-white";
+  "flex w-full cursor-pointer items-center gap-2 rounded-md px-3 py-2 text-left text-xs font-medium hover:bg-white/5";
 
 function ActionMenu({
   menu, onView, onEdit, onDownload, onReplace, onDelete, onClose,
@@ -183,22 +184,22 @@ function ActionMenu({
         style={{ top: menu.top, left: menu.left }}
         className="fixed z-60 w-44 rounded-lg border border-[#272D39] bg-[#161A23] p-1 shadow-2xl"
       >
-        <button type="button" onClick={onView} className={MENU_ITEM}>
+        <button type="button" onClick={onView} className={`${MENU_ITEM} text-slate-300 hover:text-white`}>
           <Eye className="h-3.5 w-3.5" /> View Details
         </button>
-        <button type="button" onClick={onEdit} className={MENU_ITEM}>
+        <button type="button" onClick={onEdit} className={`${MENU_ITEM} text-slate-300 hover:text-white`}>
           <Pencil className="h-3.5 w-3.5" /> Edit Document
         </button>
-        <button type="button" onClick={onDownload} className={MENU_ITEM}>
+        <button type="button" onClick={onDownload} className={`${MENU_ITEM} text-slate-300 hover:text-white`}>
           <Download className="h-3.5 w-3.5" /> Download
         </button>
-        <button type="button" onClick={onReplace} className={MENU_ITEM}>
+        <button type="button" onClick={onReplace} className={`${MENU_ITEM} text-slate-300 hover:text-white`}>
           <RefreshCw className="h-3.5 w-3.5" /> Replace File
         </button>
         <button
           type="button"
           onClick={onDelete}
-          className={`${MENU_ITEM} text-red-500 hover:bg-red-500/10 hover:text-red-400`}
+          className={`${MENU_ITEM} text-red-500 hover:bg-red-500/15!`}
         >
           <Trash2 className="h-3.5 w-3.5" /> Delete Document
         </button>
@@ -266,10 +267,13 @@ export default function SocietyDocuments({
   const start = (current - 1) * PAGE_SIZE;
   const rows = list.slice(start, start + PAGE_SIZE);
 
-  // Page numbers: first, last and neighbours of the current page, with "..." in gaps
-  const pages = Array.from({ length: totalPages }, (_, i) => i + 1)
-    .filter((n) => n === 1 || n === totalPages || Math.abs(n - current) <= 1)
-    .flatMap((n, i, arr) => (i > 0 && n - arr[i - 1] > 1 ? ["gap-" + n, n] : [n]));
+  // Page number buttons: at most 10 at a time, moving with the current page
+  const firstBtn = Math.max(
+    1,
+    Math.min(current - Math.floor(MAX_PAGE_BUTTONS / 2), totalPages - MAX_PAGE_BUTTONS + 1),
+  );
+  const lastBtn = Math.min(totalPages, firstBtn + MAX_PAGE_BUTTONS - 1);
+  const pages = Array.from({ length: lastBtn - firstBtn + 1 }, (_, i) => firstBtn + i);
 
   const menuRow = documents.find((d) => d.id === menu?.id);
 
@@ -359,9 +363,6 @@ export default function SocietyDocuments({
     </button>
   );
 
-  const pageButton =
-    "inline-flex h-7 min-w-7 cursor-pointer items-center justify-center rounded-md px-2 text-[11px] disabled:cursor-not-allowed disabled:opacity-40";
-
   return (
     <div className="mx-auto flex w-full max-w-350 flex-col gap-4">
       {/* Header */}
@@ -373,9 +374,6 @@ export default function SocietyDocuments({
           </p>
         </div>
         <div className="flex shrink-0 flex-wrap items-center gap-2">
-          <button type="button" onClick={onExport} className={OUTLINE_BTN}>
-            <Upload className="h-3.5 w-3.5" /> Export
-          </button>
           <button
             type="button"
             onClick={() => {
@@ -385,6 +383,9 @@ export default function SocietyDocuments({
             className={GRADIENT_BTN}
           >
             <Upload className="h-3.5 w-3.5" /> Uploaded Documents
+          </button>
+          <button type="button" onClick={onExport} className={OUTLINE_BTN}>
+            <Upload className="h-3.5 w-3.5" /> Export
           </button>
         </div>
       </motion.div>
@@ -584,35 +585,48 @@ export default function SocietyDocuments({
             ))}
           </div>
 
-          {/* Pagination */}
-          <div className="mt-3 flex flex-col items-center gap-3 sm:flex-row sm:justify-between">
-            <p className="text-[11px] text-slate-400">
-              Showing <b className="text-slate-200">{start + 1}–{start + rows.length}</b> of{" "}
-              <b className="text-slate-200">{list.length.toLocaleString("en-IN")}</b> documents
-            </p>
-            <nav aria-label="Pagination" className="flex items-center gap-1">
-              <button type="button" aria-label="Previous page" disabled={current === 1} onClick={() => setPage(current - 1)} className={`${pageButton} bg-white text-slate-700`}>
+          {/* Pagination: 10 rows per page, pages grow with the data */}
+          <div className="mt-4 flex flex-col items-center justify-between gap-3 text-[11px] text-slate-400 sm:flex-row">
+            <span>
+              Showing {start + 1}-{start + rows.length} of {list.length} documents
+            </span>
+            <div className="flex flex-wrap items-center justify-center gap-1">
+              <button
+                type="button"
+                onClick={() => setPage(Math.max(1, current - 1))}
+                disabled={current === 1}
+                aria-label="Previous page"
+                className="flex h-7 w-7 cursor-pointer items-center justify-center rounded-md border border-[#272D39] hover:bg-white/5 disabled:cursor-not-allowed disabled:opacity-40"
+              >
                 <ChevronLeft className="h-3.5 w-3.5" />
               </button>
-              {pages.map((n) =>
-                typeof n === "number" ? (
-                  <button
-                    key={n}
-                    type="button"
-                    aria-current={n === current ? "page" : undefined}
-                    onClick={() => setPage(n)}
-                    className={`${pageButton} ${n === current ? "bg-[#155DFC] text-white" : "text-slate-400 hover:bg-white/5"}`}
-                  >
-                    {n}
-                  </button>
-                ) : (
-                  <span key={n} className="px-1 text-[11px] text-slate-500">…</span>
-                ),
-              )}
-              <button type="button" aria-label="Next page" disabled={current === totalPages} onClick={() => setPage(current + 1)} className={`${pageButton} bg-white text-slate-700`}>
+
+              {pages.map((p) => (
+                <button
+                  key={p}
+                  type="button"
+                  onClick={() => setPage(p)}
+                  aria-current={p === current ? "page" : undefined}
+                  className={`h-7 min-w-7 cursor-pointer rounded-md border px-1.5 text-[11px] ${
+                    p === current
+                      ? "border-transparent bg-linear-to-br from-[#6C63FF] to-[#4DA3FF] font-semibold text-white"
+                      : "border-[#272D39] hover:bg-white/5"
+                  }`}
+                >
+                  {p}
+                </button>
+              ))}
+
+              <button
+                type="button"
+                onClick={() => setPage(Math.min(totalPages, current + 1))}
+                disabled={current === totalPages}
+                aria-label="Next page"
+                className="flex h-7 w-7 cursor-pointer items-center justify-center rounded-md border border-[#272D39] hover:bg-white/5 disabled:cursor-not-allowed disabled:opacity-40"
+              >
                 <ChevronRight className="h-3.5 w-3.5" />
               </button>
-            </nav>
+            </div>
           </div>
         </motion.div>
       )}

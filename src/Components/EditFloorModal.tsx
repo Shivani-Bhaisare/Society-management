@@ -49,7 +49,7 @@ function Field({
 
 const ICON_CLS = 'pointer-events-none absolute left-2.5 top-1/2 h-3 w-3 -translate-y-1/2 text-slate-500'
 
-/* ---------- Drawer ---------- */
+/* ---------- Modal (centered on screen) ---------- */
 
 export default function EditFloorModal({
   floor,
@@ -57,7 +57,7 @@ export default function EditFloorModal({
   onClose,
   onSave,
 }: {
-  floor: EditableFloor | null // the drawer is open while a floor is selected
+  floor: EditableFloor | null // the modal is open while a floor is selected
   towers?: string[]
   onClose: () => void
   onSave?: (data: EditableFloor) => void
@@ -88,7 +88,7 @@ function Body({
   // Keep the current tower in the list even if it is not in the options
   const options = Array.from(new Set([...towers, floor.tower])).filter(Boolean)
 
-  // Lock the page scroll behind the drawer + close on Esc
+  // Lock the page scroll behind the modal + close on Esc
   useEffect(() => {
     const html = document.documentElement
     const body = document.body
@@ -125,24 +125,25 @@ function Body({
   }
 
   return createPortal(
+    // CHANGED: dark backdrop with the form centered on screen. Click outside closes it
     <motion.div
       initial={{ opacity: 0 }}
       animate={{ opacity: 1 }}
       exit={{ opacity: 0 }}
       transition={{ duration: 0.25 }}
       onClick={onClose}
-      // No gap on the right side, only top and bottom gap
-      className="fixed inset-0 z-100 flex justify-end bg-black/70 py-3 pl-3 backdrop-blur-sm sm:py-5 sm:pl-0"
+      className="fixed inset-0 z-100 flex items-center justify-center bg-black/70 p-3 backdrop-blur-sm sm:p-5"
     >
+      {/* CHANGED: centered modal (scale + fade), full width on mobile, max-w-md from sm screens */}
       <motion.form
         onSubmit={submit}
         noValidate
-        initial={{ x: '100%' }}
-        animate={{ x: 0 }}
-        exit={{ x: '100%' }}
+        initial={{ opacity: 0, scale: 0.95, y: 20 }}
+        animate={{ opacity: 1, scale: 1, y: 0 }}
+        exit={{ opacity: 0, scale: 0.95, y: 20 }}
         transition={{ duration: 0.4, ease: [0.22, 1, 0.36, 1] }}
         onClick={(e) => e.stopPropagation()}
-        className="flex h-full w-full max-w-md flex-col overflow-hidden rounded-l-2xl border border-r-0 border-[#272D39] bg-[#10131A] text-white shadow-2xl"
+        className="flex max-h-full w-full max-w-full flex-col overflow-hidden rounded-2xl border border-[#272D39] bg-[#10131A] text-white shadow-2xl sm:max-w-md"
       >
         {/* Header */}
         <div className="flex shrink-0 items-start justify-between gap-3 p-3.5 pb-2 sm:p-4 sm:pb-2">

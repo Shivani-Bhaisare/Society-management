@@ -30,6 +30,10 @@ import AddJournalEntryModal, {
 } from "@/Components/AddJournalEntryModal";
 // ADDED: view journal entry details drawer
 import ViewJournalEntryDetailsModal from "@/Components/ViewJournalEntryDetailsModal";
+// ADDED: Filter modal
+import FilterAccountingModal, {
+  EMPTY_ACCOUNTING_FILTERS,
+} from "@/Components/FilterAccountingModal";
 
 /* ---------- Animation (same as residents master) ---------- */
 
@@ -173,6 +177,9 @@ export default function AccountingPage() {
   const [vouchers, setVouchers] = useState<Voucher[]>(initialVouchers);
   // Add form open / close (true = form is visible)
   const [open, setOpen] = useState(false);
+  // ADDED: Filter modal open / closed and applied filters
+  const [filterOpen, setFilterOpen] = useState(false);
+  const [filters, setFilters] = useState(EMPTY_ACCOUNTING_FILTERS);
   // ADDED: entry shown in the View Details drawer (null = drawer closed)
   const [viewing, setViewing] = useState<Voucher | null>(null);
   // Open action menu (fixed position so the table scroll area never clips it)
@@ -400,8 +407,10 @@ export default function AccountingPage() {
           />
         </div>
 
+        {/* ADDED: Filter button opens the Filter modal */}
         <button
           type="button"
+          onClick={() => setFilterOpen(true)}
           className="flex cursor-pointer items-center justify-center gap-2 rounded-lg border border-[#272D39] px-4 py-2 text-xs text-slate-300 hover:bg-white/5"
         >
           <SlidersHorizontal className="h-3.5 w-3.5" /> Filters
@@ -655,6 +664,14 @@ export default function AccountingPage() {
         open={open}
         onClose={() => setOpen(false)}
         onSave={handleSave}
+      />
+
+      {/* ADDED: Filter modal (opens when filterOpen = true) */}
+      <FilterAccountingModal
+        open={filterOpen}
+        onClose={() => setFilterOpen(false)}
+        initial={filters}
+        onApply={setFilters}
       />
 
       {/* ADDED: View Details drawer (opens when viewing has an entry) */}

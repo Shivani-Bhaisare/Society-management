@@ -27,6 +27,15 @@ import {
   X,
 } from "lucide-react";
 import { Card, Progress, Badge, LinkBtn } from "@/Components/ui";
+// ADDED: Add New Resident drawer
+import AddNewResidentModal, {
+  type NewResidentPayload,
+} from "@/Components/AddNewResidentModal";
+// ADDED: Filter Resident modal
+import FilterResidentModal, {
+  EMPTY_RESIDENT_FILTERS,
+  type ResidentFilterValues,
+} from "@/Components/FilterResident";
 
 /* ---------- Animation (same as dashboard) ---------- */
 
@@ -499,6 +508,12 @@ export default function ResidentsPage() {
   const [query, setQuery] = useState("");
   const [page, setPage] = useState(1);
   const [parkingId, setParkingId] = useState<number | null>(null); // resident shown in the Parking modal
+  // ADDED: Add New Resident drawer open / closed
+  const [adding, setAdding] = useState(false);
+  // ADDED: Filter modal open / closed + the filters currently applied
+  const [filterOpen, setFilterOpen] = useState(false);
+  const [filters, setFilters] =
+    useState<ResidentFilterValues>(EMPTY_RESIDENT_FILTERS);
   // Open action menu (fixed position so the table scroll area never clips it)
   const [menu, setMenu] = useState<{
     id: number;
@@ -506,16 +521,42 @@ export default function ResidentsPage() {
     left: number;
   } | null>(null);
 
-  // Search by name, unit, phone, email or resident id
+  // CHANGED: search by name, unit, phone, email or resident id, then apply the Filter modal values
   const list = useMemo(() => {
     const q = query.trim().toLowerCase();
-    if (!q) return residents;
-    return residents.filter((r) =>
-      [r.name, r.unit, r.phone, r.email, r.sub].some((v) =>
-        v.toLowerCase().includes(q),
-      ),
+    const unitQ = filters.unit.trim().toLowerCase();
+    return residents.filter(
+      (r) =>
+        (!q ||
+          [r.name, r.unit, r.phone, r.email, r.sub].some((v) =>
+            v.toLowerCase().includes(q),
+          )) &&
+        // Tower text in the table is like "Tower A • 12th"
+        (!filters.tower || r.tower.startsWith(filters.tower)) &&
+        (!unitQ || r.unit.toLowerCase().includes(unitQ)) &&
+        (!filters.residentType || r.type === filters.residentType) &&
+        (!filters.verification || r.verification === filters.verification) &&
+        (!filters.status || r.status === filters.status) &&
+        (!filters.family ||
+          (filters.family === "Single Resident"
+            ? r.family <= 1
+            : r.family > 1)) &&
+        (!filters.vehicles ||
+          (filters.vehicles === "Has Vehicles"
+            ? r.vehicles > 0
+            : r.vehicles === 0)),
+      // Documents filter is not applied yet because residents have no documents field
     );
-  }, [query]);
+  }, [query, filters]);
+
+  // ADDED: number of filters currently applied (shown on the Filters button)
+  const activeFilterCount = Object.values(filters).filter(Boolean).length;
+
+  // ADDED: Apply Filters (or Reset Filters) from the Filter modal
+  const handleApplyFilters = (data: ResidentFilterValues) => {
+    setFilters(data);
+    setPage(1); // new filters start from page 1
+  };
 
   // Total pages from the data: 10 rows fill one page, the rest moves to the next page
   const totalPages = Math.max(1, Math.ceil(list.length / PAGE_SIZE));
@@ -545,6 +586,12 @@ export default function ResidentsPage() {
 
   // Resident selected for the Parking modal
   const parkingResident = residents.find((r) => r.id === parkingId) ?? null;
+
+  // ADDED: runs when the Add New Resident form is saved
+  const handleAddResident = (data: NewResidentPayload) => {
+    // TODO: call the API here to save the new resident
+    console.log("New resident:", data);
+  };
 
   // Close the action menu on outside click, scroll or resize
   useEffect(() => {
@@ -604,8 +651,10 @@ export default function ResidentsPage() {
 
         {/* Add Resident first, then Export */}
         <motion.div variants={item} className="flex items-center gap-2">
+          {/* CHANGED: button now opens the Add New Resident drawer */}
           <button
             type="button"
+            onClick={() => setAdding(true)}
             className="flex cursor-pointer items-center justify-center gap-2 rounded-lg bg-linear-to-r from-[#6C63FF] to-[#4DA3FF] px-4 py-2.5 text-xs font-semibold text-white transition hover:opacity-90 active:scale-95"
           >
             <Plus className="h-3.5 w-3.5" /> Add Resident
@@ -673,11 +722,18 @@ export default function ResidentsPage() {
           />
         </div>
 
+        {/* CHANGED: opens the Filter modal. The badge shows how many filters are applied */}
         <button
           type="button"
+          onClick={() => setFilterOpen(true)}
           className="flex cursor-pointer items-center justify-center gap-2 rounded-lg border border-[#272D39] px-4 py-2 text-xs text-slate-300 hover:bg-white/5"
         >
           <SlidersHorizontal className="h-3.5 w-3.5" /> Filters
+          {activeFilterCount > 0 && (
+            <span className="flex h-4 min-w-4 items-center justify-center rounded-full bg-[#6C63FF] px-1 text-[9px] font-bold text-white">
+              {activeFilterCount}
+            </span>
+          )}
         </button>
       </motion.div>
 
@@ -918,6 +974,21 @@ export default function ResidentsPage() {
           />
         )}
       </AnimatePresence>
+
+      {/* ADDED: Add New Resident drawer (opens when adding = true) */}
+      <AddNewResidentModal
+        open={adding}
+        onClose={() => setAdding(false)}
+        onSave={handleAddResident}
+      />
+
+      {/* ADDED: Filter Resident modal (opens from the Filters button) */}
+      <FilterResidentModal
+        open={filterOpen}
+        onClose={() => setFilterOpen(false)}
+        initial={filters}
+        onApply={handleApplyFilters}
+      />
 
       {/* Action dropdown (fixed, outside the scroll area) */}
       {menu && (

@@ -12,6 +12,11 @@ import {
 import AddCreateCustomFieldModal, { type CustomFieldPayload } from "@/Components/AddCreateCustomFieldModal";
 // Edit Custom Field modal
 import EditCustomFieldModal, { type EditableCustomField } from "@/Components/EditCustomFieldModal";
+// Filter modal (opens from the Filters button)
+import FilterCustomFieldModal, {
+  EMPTY_CUSTOM_FIELD_FILTERS,
+  type CustomFieldFilterValues,
+} from "@/Components/FilterCustomFieldModal";
 
 /* ---------- Types ---------- */
 
@@ -53,7 +58,10 @@ const ENTITIES = [
 const COLUMNS = [
   "Field Name", "Field Type", "Entity", "Required", "Status", "Updated On", "Action",
 ];
-const PAGE_SIZE = 8;
+
+// Same pagination rules as the Committee page
+const PAGE_SIZE = 10; // 10 fields per page, the 11th goes to the next page
+const MAX_PAGE_BUTTONS = 10; // at most 10 page number buttons at a time
 
 // Today as "04-Dec-2026" (same format as the table dates)
 const formatDate = () =>
@@ -106,12 +114,12 @@ function StatusPill({ active }: { active: boolean }) {
   );
 }
 
-/* ---------- Three dot menu ---------- */
+/* ---------- Three dot menu (same colours as SocietyTowersBlocks) ---------- */
 
 type MenuState = { id: number; top: number; left: number };
 
 const MENU_ITEM =
-  "flex w-full cursor-pointer items-center gap-2 rounded-md px-3 py-2 text-left text-xs font-medium text-slate-300 hover:bg-white/5 hover:text-white";
+  "flex w-full cursor-pointer items-center gap-2 rounded-md px-3 py-2 text-left text-xs font-medium hover:bg-white/5";
 
 function ActionMenu({
   menu, active, onEdit, onToggle, onDelete, onClose,
@@ -144,18 +152,17 @@ function ActionMenu({
         style={{ top: menu.top, left: menu.left }}
         className="fixed z-60 w-44 rounded-lg border border-[#272D39] bg-[#161A23] p-1 shadow-2xl"
       >
-        <button type="button" onClick={onEdit} className={MENU_ITEM}>
+        {/* Normal item: grey text, white text + light white background on hover */}
+        <button type="button" onClick={onEdit} className={`${MENU_ITEM} text-slate-300 hover:text-white`}>
           <Pencil className="h-3.5 w-3.5" /> Edit Field
         </button>
-        <button type="button" onClick={onToggle} className={MENU_ITEM}>
+        {/* Deactivate = red text + red hover, Activate = green text */}
+        <button type="button" onClick={onToggle} className={`${MENU_ITEM} ${active ? "text-red-500 hover:bg-red-500/15!" : "text-emerald-400"}`}>
           {active ? <Ban className="h-3.5 w-3.5" /> : <CircleCheck className="h-3.5 w-3.5" />}
           {active ? "Deactivate Field" : "Activate Field"}
         </button>
-        <button
-          type="button"
-          onClick={onDelete}
-          className={`${MENU_ITEM} text-red-500 hover:bg-red-500/10 hover:text-red-400`}
-        >
+        {/* Delete: red text + red hover */}
+        <button type="button" onClick={onDelete} className={`${MENU_ITEM} text-red-500 hover:bg-red-500/15!`}>
           <Trash2 className="h-3.5 w-3.5" /> Delete Field
         </button>
       </div>
@@ -195,6 +202,9 @@ export default function SocietyCustomFields({
   const [menu, setMenu] = useState<MenuState | null>(null);
   const [creating, setCreating] = useState(false); // Create Custom Field drawer open / closed
   const [editing, setEditing] = useState<EditableCustomField | null>(null); // field opened in the Edit modal
+  // Filter modal open / closed + the filters that are currently applied
+  const [filtering, setFiltering] = useState(false);
+  const [filters, setFilters] = useState<CustomFieldFilterValues>(EMPTY_CUSTOM_FIELD_FILTERS);
 
   // Stat cards (calculated from the data)
   const activeCount = fields.filter((f) => f.active).length;
@@ -206,24 +216,40 @@ export default function SocietyCustomFields({
     { label: "Entities Configured", value: pad(configured), sub: `Of ${ENTITIES.length} supported record types`, icon: Layers, color: "#A855F7" },
   ];
 
-  // Filter by selected entity + search by field name or key
+  // Filter by selected entity + search by field name or key + the Filter modal values
   const q = query.trim().toLowerCase();
   const list = fields.filter(
     (f) =>
       (!entity || f.entity === entity) &&
-      (!q || [f.name, f.key].some((v) => v.toLowerCase().includes(q))),
+      (!q || [f.name, f.key].some((v) => v.toLowerCase().includes(q))) &&
+      (!filters.entity || f.entity === filters.entity) &&
+      (!filters.fieldType || f.fieldType === filters.fieldType) &&
+      (!filters.status || (filters.status === "Active") === f.active) &&
+      (!filters.required || (filters.required === "Yes") === f.required),
   );
 
-  // Pagination
+  // Total pages from the data: 10 rows fill one page, the rest moves to the next page
   const totalPages = Math.max(1, Math.ceil(list.length / PAGE_SIZE));
-  const current = Math.min(page, totalPages);
-  const start = (current - 1) * PAGE_SIZE;
-  const rows = list.slice(start, start + PAGE_SIZE);
 
-  // Page numbers: first, last and neighbours of the current page, with "..." in gaps
-  const pages = Array.from({ length: totalPages }, (_, i) => i + 1)
-    .filter((n) => n === 1 || n === totalPages || Math.abs(n - current) <= 1)
-    .flatMap((n, i, arr) => (i > 0 && n - arr[i - 1] > 1 ? ["gap-" + n, n] : [n]));
+  // Keep the current page valid when the list gets shorter (search / delete / filter)
+  useEffect(() => {
+    if (page > totalPages) setPage(totalPages);
+  }, [page, totalPages]);
+
+  // Only the 10 rows of the current page
+  const rows = list.slice((page - 1) * PAGE_SIZE, page * PAGE_SIZE);
+
+  // Page number buttons, at most 10 at a time, moving with the current page
+  const firstBtn = Math.max(
+    1,
+    Math.min(page - Math.floor(MAX_PAGE_BUTTONS / 2), totalPages - MAX_PAGE_BUTTONS + 1),
+  );
+  const lastBtn = Math.min(totalPages, firstBtn + MAX_PAGE_BUTTONS - 1);
+  const pages = Array.from({ length: lastBtn - firstBtn + 1 }, (_, i) => firstBtn + i);
+
+  // "Showing X-Y of Z" numbers
+  const start = list.length ? (page - 1) * PAGE_SIZE + 1 : 0;
+  const end = Math.min(page * PAGE_SIZE, list.length);
 
   const menuRow = fields.find((f) => f.id === menu?.id);
 
@@ -282,6 +308,12 @@ export default function SocietyCustomFields({
     setPage(1);
   };
 
+  // Apply Filters from the modal -> save the filters and go back to page 1
+  const applyFilters = (data: CustomFieldFilterValues) => {
+    setFilters(data);
+    setPage(1);
+  };
+
   const actionButton = (f: CustomFieldRow) => (
     <button
       type="button"
@@ -292,9 +324,6 @@ export default function SocietyCustomFields({
       <MoreVertical className="h-3.5 w-3.5" />
     </button>
   );
-
-  const pageButton =
-    "inline-flex h-7 min-w-7 cursor-pointer items-center justify-center rounded-md px-2 text-[11px] disabled:cursor-not-allowed disabled:opacity-40";
 
   return (
     <div className="mx-auto flex w-full max-w-350 flex-col gap-4">
@@ -464,7 +493,15 @@ export default function SocietyCustomFields({
             className="w-full rounded-lg border border-[#272D39] bg-[#10131A] py-2 pl-9 pr-3 text-xs text-slate-200 outline-none placeholder:text-slate-500 focus:border-[#A29CFF]/60"
           />
         </div>
-        <button type="button" onClick={onFilters} className={`${OUTLINE_BTN} sm:shrink-0`}>
+        {/* Filters button opens the Filter modal (and still calls onFilters) */}
+        <button
+          type="button"
+          onClick={() => {
+            setFiltering(true); // open the Filter modal
+            onFilters?.();
+          }}
+          className={`${OUTLINE_BTN} sm:shrink-0`}
+        >
           <ListFilter className="h-3.5 w-3.5" /> Filters
         </button>
       </motion.div>
@@ -540,35 +577,48 @@ export default function SocietyCustomFields({
             ))}
           </div>
 
-          {/* Pagination */}
-          <div className="mt-3 flex flex-col items-center gap-3 sm:flex-row sm:justify-between">
-            <p className="text-[11px] text-slate-400">
-              Showing <b className="text-slate-200">{start + 1}–{start + rows.length}</b> of{" "}
-              <b className="text-slate-200">{list.length.toLocaleString("en-IN")}</b> fields
-            </p>
-            <nav aria-label="Pagination" className="flex items-center gap-1">
-              <button type="button" aria-label="Previous page" disabled={current === 1} onClick={() => setPage(current - 1)} className={`${pageButton} bg-white text-slate-700`}>
+          {/* Pagination (same as Committee page): 10 rows per page, pages grow with the data */}
+          <div className="mt-4 flex flex-col items-center justify-between gap-3 text-[11px] text-slate-400 sm:flex-row">
+            <span>
+              Showing {start}-{end} of {list.length} fields
+            </span>
+            <div className="flex flex-wrap items-center justify-center gap-1">
+              <button
+                type="button"
+                onClick={() => setPage((p) => Math.max(1, p - 1))}
+                disabled={page === 1}
+                aria-label="Previous page"
+                className="flex h-7 w-7 cursor-pointer items-center justify-center rounded-md border border-[#272D39] hover:bg-white/5 disabled:cursor-not-allowed disabled:opacity-40"
+              >
                 <ChevronLeft className="h-3.5 w-3.5" />
               </button>
-              {pages.map((n) =>
-                typeof n === "number" ? (
-                  <button
-                    key={n}
-                    type="button"
-                    aria-current={n === current ? "page" : undefined}
-                    onClick={() => setPage(n)}
-                    className={`${pageButton} ${n === current ? "bg-[#155DFC] text-white" : "text-slate-400 hover:bg-white/5"}`}
-                  >
-                    {n}
-                  </button>
-                ) : (
-                  <span key={n} className="px-1 text-[11px] text-slate-500">…</span>
-                ),
-              )}
-              <button type="button" aria-label="Next page" disabled={current === totalPages} onClick={() => setPage(current + 1)} className={`${pageButton} bg-white text-slate-700`}>
+
+              {pages.map((p) => (
+                <button
+                  key={p}
+                  type="button"
+                  onClick={() => setPage(p)}
+                  aria-current={p === page ? "page" : undefined}
+                  className={`h-7 min-w-7 cursor-pointer rounded-md border px-1.5 text-[11px] ${
+                    p === page
+                      ? "border-transparent bg-linear-to-br from-[#6C63FF] to-[#4DA3FF] font-semibold text-white"
+                      : "border-[#272D39] hover:bg-white/5"
+                  }`}
+                >
+                  {p}
+                </button>
+              ))}
+
+              <button
+                type="button"
+                onClick={() => setPage((p) => Math.min(totalPages, p + 1))}
+                disabled={page === totalPages}
+                aria-label="Next page"
+                className="flex h-7 w-7 cursor-pointer items-center justify-center rounded-md border border-[#272D39] hover:bg-white/5 disabled:cursor-not-allowed disabled:opacity-40"
+              >
                 <ChevronRight className="h-3.5 w-3.5" />
               </button>
-            </nav>
+            </div>
           </div>
         </motion.div>
       )}
@@ -604,6 +654,14 @@ export default function SocietyCustomFields({
         defaultEntity={entity}
         onClose={() => setCreating(false)}
         onSave={addField}
+      />
+
+      {/* Filter modal (opens when the Filters button is clicked) */}
+      <FilterCustomFieldModal
+        open={filtering}
+        initial={filters}
+        onClose={() => setFiltering(false)}
+        onApply={applyFilters}
       />
     </div>
   );

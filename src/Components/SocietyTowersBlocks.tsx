@@ -51,7 +51,8 @@ const STATS = [
 ];
 
 const COLUMNS = ["Tower / Blocks Code", "Tower / Block Name", "Floors", "Total Units", "Occupied", "Vacant Units", "Status", "Action"];
-const PAGE_SIZE = 8;
+const PAGE_SIZE = 10; // 10 rows per page, the 11th goes to the next page
+const MAX_PAGE_BUTTONS = 10; // at most 10 page number buttons at a time
 
 /* ---------- Animation and styles ---------- */
 
@@ -135,7 +136,7 @@ function ActionMenu({
         <button type="button" onClick={onViewFloor} className={`${MENU_ITEM} text-slate-300 hover:text-white`}>
           <Layers className="h-3.5 w-3.5" /> View Floor
         </button>
-        <button type="button" onClick={onToggle} className={`${MENU_ITEM} ${active ? "text-red-500" : "text-emerald-400"}`}>
+        <button type="button" onClick={onToggle} className={`${MENU_ITEM} ${active ? "text-red-500 hover:bg-red-500/15!" : "text-emerald-400"}`}>
           <Power className="h-3.5 w-3.5" /> {active ? "Deactivate" : "Activate"}
         </button>
       </div>
@@ -207,10 +208,13 @@ export default function SocietyTowersBlocks({
   const start = (current - 1) * PAGE_SIZE;
   const rows = list.slice(start, start + PAGE_SIZE);
 
-  // Page numbers: first, last and neighbours of the current page, with "..." in gaps
-  const pages = Array.from({ length: totalPages }, (_, i) => i + 1)
-    .filter((n) => n === 1 || n === totalPages || Math.abs(n - current) <= 1)
-    .flatMap((n, i, arr) => (i > 0 && n - arr[i - 1] > 1 ? ["gap-" + n, n] : [n]));
+  // Page number buttons: at most 10 at a time, moving with the current page
+  const firstBtn = Math.max(
+    1,
+    Math.min(current - Math.floor(MAX_PAGE_BUTTONS / 2), totalPages - MAX_PAGE_BUTTONS + 1),
+  );
+  const lastBtn = Math.min(totalPages, firstBtn + MAX_PAGE_BUTTONS - 1);
+  const pages = Array.from({ length: lastBtn - firstBtn + 1 }, (_, i) => firstBtn + i);
 
   const menuRow = towers.find((t) => t.id === menu?.id);
 
@@ -301,9 +305,6 @@ export default function SocietyTowersBlocks({
     </button>
   );
 
-  const pageButton =
-    "inline-flex h-7 min-w-7 cursor-pointer items-center justify-center rounded-md px-2 text-[11px] disabled:cursor-not-allowed disabled:opacity-40";
-
   return (
     <div className="mx-auto flex w-full max-w-350 flex-col gap-4">
       {/* Header */}
@@ -313,11 +314,11 @@ export default function SocietyTowersBlocks({
           <p className="text-xs text-slate-400">Manage Resident Tower and Blocks within the Selected Society</p>
         </div>
         <div className="flex flex-wrap items-center gap-2">
-          <button type="button" onClick={onExport} className={OUTLINE_BTN}>
-            <Upload className="h-3.5 w-3.5" /> Export
-          </button>
           <button type="button" onClick={() => setAdding(true)} className={GRADIENT_BTN}>
             <Plus className="h-3.5 w-3.5" /> Add tower / Blocks
+          </button>
+          <button type="button" onClick={onExport} className={OUTLINE_BTN}>
+            <Upload className="h-3.5 w-3.5" /> Export
           </button>
         </div>
       </motion.div>
@@ -509,35 +510,48 @@ export default function SocietyTowersBlocks({
             ))}
           </div>
 
-          {/* Pagination */}
-          <div className="mt-3 flex flex-col items-center gap-3 sm:flex-row sm:justify-between">
-            <p className="text-[11px] text-slate-400">
-              Showing <b className="text-slate-200">{start + 1}–{start + rows.length}</b> of{" "}
-              <b className="text-slate-200">{list.length.toLocaleString("en-IN")}</b> towers / blocks
-            </p>
-            <nav aria-label="Pagination" className="flex items-center gap-1">
-              <button type="button" aria-label="Previous page" disabled={current === 1} onClick={() => setPage(current - 1)} className={`${pageButton} bg-white text-slate-700`}>
+          {/* Pagination: 10 rows per page, pages grow with the data */}
+          <div className="mt-4 flex flex-col items-center justify-between gap-3 text-[11px] text-slate-400 sm:flex-row">
+            <span>
+              Showing {start + 1}-{start + rows.length} of {list.length} towers / blocks
+            </span>
+            <div className="flex flex-wrap items-center justify-center gap-1">
+              <button
+                type="button"
+                onClick={() => setPage(Math.max(1, current - 1))}
+                disabled={current === 1}
+                aria-label="Previous page"
+                className="flex h-7 w-7 cursor-pointer items-center justify-center rounded-md border border-[#272D39] hover:bg-white/5 disabled:cursor-not-allowed disabled:opacity-40"
+              >
                 <ChevronLeft className="h-3.5 w-3.5" />
               </button>
-              {pages.map((n) =>
-                typeof n === "number" ? (
-                  <button
-                    key={n}
-                    type="button"
-                    aria-current={n === current ? "page" : undefined}
-                    onClick={() => setPage(n)}
-                    className={`${pageButton} ${n === current ? "bg-[#155DFC] text-white" : "text-slate-400 hover:bg-white/5"}`}
-                  >
-                    {n}
-                  </button>
-                ) : (
-                  <span key={n} className="px-1 text-[11px] text-slate-500">…</span>
-                ),
-              )}
-              <button type="button" aria-label="Next page" disabled={current === totalPages} onClick={() => setPage(current + 1)} className={`${pageButton} bg-white text-slate-700`}>
+
+              {pages.map((p) => (
+                <button
+                  key={p}
+                  type="button"
+                  onClick={() => setPage(p)}
+                  aria-current={p === current ? "page" : undefined}
+                  className={`h-7 min-w-7 cursor-pointer rounded-md border px-1.5 text-[11px] ${
+                    p === current
+                      ? "border-transparent bg-linear-to-br from-[#6C63FF] to-[#4DA3FF] font-semibold text-white"
+                      : "border-[#272D39] hover:bg-white/5"
+                  }`}
+                >
+                  {p}
+                </button>
+              ))}
+
+              <button
+                type="button"
+                onClick={() => setPage(Math.min(totalPages, current + 1))}
+                disabled={current === totalPages}
+                aria-label="Next page"
+                className="flex h-7 w-7 cursor-pointer items-center justify-center rounded-md border border-[#272D39] hover:bg-white/5 disabled:cursor-not-allowed disabled:opacity-40"
+              >
                 <ChevronRight className="h-3.5 w-3.5" />
               </button>
-            </nav>
+            </div>
           </div>
         </motion.div>
       )}

@@ -84,10 +84,6 @@ const RESIDENT_DETAILS: Record<string, ResidentInfo> = {
   },
 };
 
-// Pagination numbers shown in the design (used only with the sample data)
-const SAMPLE_TOTAL_RECORDS = 1842;
-const SAMPLE_TOTAL_PAGES = 74;
-
 const STATS = [
   { label: "Total Parking Slots", value: "06", sub: "Total registered parking spaces", icon: Car, color: "#3B82F6" },
   { label: "Allocated Slots", value: "08", sub: "Parking spaces assigned to units", icon: ClipboardCheck, color: "#A855F7" },
@@ -100,22 +96,13 @@ const COLUMNS = [
   "Allocated Unit", "Linked Vehicle", "Status", "Action",
 ];
 
-const PAGE_SIZE = 8;
+const PAGE_SIZE = 10; // 10 rows per page, the 11th goes to the next page
+const MAX_PAGE_BUTTONS = 10; // at most 10 page number buttons at a time
 
 // Record fields that the Filter modal can narrow down
 const FILTER_KEYS = ["tower", "floor", "status", "parkingType", "area"] as const;
 
 /* ---------- Helpers ---------- */
-
-// First page, last page and nearby pages, with a gap marker in between
-const pageList = (current: number, total: number): (number | string)[] => {
-  const near = (n: number) =>
-    current <= 3 ? n <= 5 : current >= total - 2 ? n >= total - 4 : Math.abs(n - current) <= 1;
-
-  return Array.from({ length: total }, (_, i) => i + 1)
-    .filter((n) => n === 1 || n === total || near(n))
-    .flatMap((n, i, arr) => (i > 0 && n - arr[i - 1] > 1 ? ["gap-" + n, n] : [n]));
-};
 
 // Selected values of one filter (a text or a list of texts). "All ..." means no filter
 const filterValues = (filters: unknown, key: string): string[] => {
@@ -317,15 +304,19 @@ export default function SocietyParking({
       matchesFilters(r, filters),
   );
 
-  // Pagination. The unfiltered sample data shows the same numbers as the design
-  const isDesignPreview = records === INITIAL_RECORDS && !q && !filterCount;
-  const totalRecords = isDesignPreview ? SAMPLE_TOTAL_RECORDS : list.length;
-  const totalPages = isDesignPreview ? SAMPLE_TOTAL_PAGES : Math.max(1, Math.ceil(list.length / PAGE_SIZE));
+  // Pagination
+  const totalPages = Math.max(1, Math.ceil(list.length / PAGE_SIZE));
   const current = Math.min(page, totalPages);
   const start = (current - 1) * PAGE_SIZE;
-  const rows = isDesignPreview ? list : list.slice(start, start + PAGE_SIZE);
-  const end = isDesignPreview ? Math.min(start + PAGE_SIZE, totalRecords) : start + rows.length;
-  const pages = pageList(current, totalPages);
+  const rows = list.slice(start, start + PAGE_SIZE);
+
+  // Page number buttons: at most 10 at a time, moving with the current page
+  const firstBtn = Math.max(
+    1,
+    Math.min(current - Math.floor(MAX_PAGE_BUTTONS / 2), totalPages - MAX_PAGE_BUTTONS + 1),
+  );
+  const lastBtn = Math.min(totalPages, firstBtn + MAX_PAGE_BUTTONS - 1);
+  const pages = Array.from({ length: lastBtn - firstBtn + 1 }, (_, i) => firstBtn + i);
 
   const menuRow = records.find((r) => r.id === menu?.id);
 
@@ -414,9 +405,6 @@ export default function SocietyParking({
     </button>
   );
 
-  const pageButton =
-    "inline-flex h-7 min-w-7 cursor-pointer items-center justify-center rounded-md px-2 text-[11px] disabled:cursor-not-allowed disabled:opacity-40";
-
   return (
     <div className="mx-auto flex w-full max-w-350 flex-col gap-4">
       {/* Header */}
@@ -428,9 +416,6 @@ export default function SocietyParking({
           </p>
         </div>
         <div className="flex shrink-0 flex-wrap items-center gap-2">
-          <button type="button" onClick={onExport} className={OUTLINE_BTN}>
-            <Upload className="h-3.5 w-3.5" /> Export
-          </button>
           <button
             type="button"
             onClick={() => {
@@ -440,6 +425,9 @@ export default function SocietyParking({
             className={GRADIENT_BTN}
           >
             <Plus className="h-3.5 w-3.5" /> Add Parking Slots
+          </button>
+          <button type="button" onClick={onExport} className={OUTLINE_BTN}>
+            <Upload className="h-3.5 w-3.5" /> Export
           </button>
         </div>
       </motion.div>
@@ -631,35 +619,48 @@ export default function SocietyParking({
             ))}
           </div>
 
-          {/* Pagination */}
-          <div className="mt-3 flex flex-col items-center gap-3 sm:flex-row sm:justify-between">
-            <p className="text-[11px] text-slate-400">
-              Showing <b className="text-slate-200">{start + 1}–{end}</b> of{" "}
-              <b className="text-slate-200">{totalRecords.toLocaleString("en-US")}</b> parking slots
-            </p>
-            <nav aria-label="Pagination" className="flex flex-wrap items-center justify-center gap-1">
-              <button type="button" aria-label="Previous page" disabled={current === 1} onClick={() => setPage(current - 1)} className={`${pageButton} bg-white text-slate-700`}>
+          {/* Pagination: 10 rows per page, pages grow with the data */}
+          <div className="mt-4 flex flex-col items-center justify-between gap-3 text-[11px] text-slate-400 sm:flex-row">
+            <span>
+              Showing {start + 1}-{start + rows.length} of {list.length} parking slots
+            </span>
+            <div className="flex flex-wrap items-center justify-center gap-1">
+              <button
+                type="button"
+                onClick={() => setPage(Math.max(1, current - 1))}
+                disabled={current === 1}
+                aria-label="Previous page"
+                className="flex h-7 w-7 cursor-pointer items-center justify-center rounded-md border border-[#272D39] hover:bg-white/5 disabled:cursor-not-allowed disabled:opacity-40"
+              >
                 <ChevronLeft className="h-3.5 w-3.5" />
               </button>
-              {pages.map((n) =>
-                typeof n === "number" ? (
-                  <button
-                    key={n}
-                    type="button"
-                    aria-current={n === current ? "page" : undefined}
-                    onClick={() => setPage(n)}
-                    className={`${pageButton} ${n === current ? "bg-[#155DFC] text-white" : "text-slate-400 hover:bg-white/5"}`}
-                  >
-                    {n}
-                  </button>
-                ) : (
-                  <span key={n} className="px-1 text-[11px] text-slate-500">…</span>
-                ),
-              )}
-              <button type="button" aria-label="Next page" disabled={current === totalPages} onClick={() => setPage(current + 1)} className={`${pageButton} bg-white text-slate-700`}>
+
+              {pages.map((p) => (
+                <button
+                  key={p}
+                  type="button"
+                  onClick={() => setPage(p)}
+                  aria-current={p === current ? "page" : undefined}
+                  className={`h-7 min-w-7 cursor-pointer rounded-md border px-1.5 text-[11px] ${
+                    p === current
+                      ? "border-transparent bg-linear-to-br from-[#6C63FF] to-[#4DA3FF] font-semibold text-white"
+                      : "border-[#272D39] hover:bg-white/5"
+                  }`}
+                >
+                  {p}
+                </button>
+              ))}
+
+              <button
+                type="button"
+                onClick={() => setPage(Math.min(totalPages, current + 1))}
+                disabled={current === totalPages}
+                aria-label="Next page"
+                className="flex h-7 w-7 cursor-pointer items-center justify-center rounded-md border border-[#272D39] hover:bg-white/5 disabled:cursor-not-allowed disabled:opacity-40"
+              >
                 <ChevronRight className="h-3.5 w-3.5" />
               </button>
-            </nav>
+            </div>
           </div>
         </motion.div>
       )}

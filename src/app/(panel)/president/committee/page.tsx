@@ -20,8 +20,6 @@ import {
   ArrowRight,
   User,
   Pencil,
-  BadgeCheck,
-  FolderOpen,
   UserX,
   LogOut,
 } from "lucide-react";
@@ -284,12 +282,10 @@ const field =
 const chip =
   "whitespace-nowrap rounded-md border border-[#272D39] bg-white/5 px-1.5 py-0.5 text-[10px] text-slate-300";
 
-// Action menu items (the last one is shown in red)
+// CHANGED: "Change Designation" and "View Documents" removed (the last item is shown in red)
 const menuItems = [
   { label: "View Profile", icon: User, danger: false },
   { label: "Edit Member", icon: Pencil, danger: false },
-  { label: "Change Designation", icon: BadgeCheck, danger: false },
-  { label: "View Documents", icon: FolderOpen, danger: false },
   { label: "Deactivate Member", icon: UserX, danger: false },
   { label: "Remove Committee", icon: LogOut, danger: true },
 ];
@@ -473,9 +469,9 @@ export default function CommitteePage() {
     e.stopPropagation();
     if (menu?.id === id) return setMenu(null);
     const rect = e.currentTarget.getBoundingClientRect();
-    // Menu is ~170px wide and ~230px tall; flip up if there is no room below
+    // CHANGED: menu is ~170px wide and ~145px tall (4 items); flip up if there is no room below
     const top =
-      rect.bottom + 230 > window.innerHeight ? rect.top - 230 : rect.bottom + 6;
+      rect.bottom + 145 > window.innerHeight ? rect.top - 145 : rect.bottom + 6;
     setMenu({ id, top, left: rect.right - 170 });
   };
 

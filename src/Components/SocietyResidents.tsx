@@ -1,4 +1,3 @@
-// File: SocietyResidents.tsx
 "use client";
 
 import { useEffect, useState } from "react";
@@ -22,6 +21,8 @@ import FilterResidentModal, {
   EMPTY_RESIDENT_FILTERS,
   type ResidentFilterValues,
 } from "./FilterResidentModal";
+// NEW: Family Members modal
+import FamilyMembersModal from "./FamilyMembersModal";
 
 /* ---------- Types ---------- */
 
@@ -53,10 +54,6 @@ const INITIAL_RECORDS: ResidentRecord[] = [
   { id: 5, name: "Mohit Gupta", photo: "/img24.jpg", unit: "A - 301", tower: "Tower A", floor: "Third Floor", type: "Owned", mobile: "+91 8717895868", familyMembers: 3, status: "Active" },
 ];
 
-// Pagination numbers shown in the design (used only with the sample data)
-const SAMPLE_TOTAL_RECORDS = 1842;
-const SAMPLE_TOTAL_PAGES = 74;
-
 const STATS = [
   { label: "Total Residents", value: "06", sub: "Registered resident profiles", icon: Users, color: "#3B82F6" },
   { label: "Owners", value: "08", sub: "Residents linked as owners", icon: UserRound, color: "#A855F7" },
@@ -72,7 +69,8 @@ const COLUMNS = [
 // Dropdown options passed to the Filter modal
 const TOWERS = ["Tower A", "Tower B", "Tower C"];
 const FLOORS = ["Ground Floor", "First Floor", "Second Floor", "Third Floor"];
-const PAGE_SIZE = 8;
+const PAGE_SIZE = 10; // 10 rows per page, the 11th goes to the next page
+const MAX_PAGE_BUTTONS = 10; // at most 10 page number buttons at a time
 
 /* ---------- Helpers ---------- */
 
@@ -82,16 +80,6 @@ const twoDigits = (n: number) => String(n).padStart(2, "0");
 // "Amit Sharma" -> "AS"
 const initials = (name: string) =>
   name.split(" ").filter(Boolean).slice(0, 2).map((w) => w[0].toUpperCase()).join("");
-
-// First page, last page and nearby pages, with a gap marker in between
-const pageList = (current: number, total: number): (number | string)[] => {
-  const near = (n: number) =>
-    current <= 3 ? n <= 5 : current >= total - 2 ? n >= total - 4 : Math.abs(n - current) <= 1;
-
-  return Array.from({ length: total }, (_, i) => i + 1)
-    .filter((n) => n === 1 || n === total || near(n))
-    .flatMap((n, i, arr) => (i > 0 && n - arr[i - 1] > 1 ? ["gap-" + n, n] : [n]));
-};
 
 // Converts a table row into the data shape used by the View Details modal
 const toResidentDetails = (r: ResidentRecord): ResidentDetails => ({
@@ -301,6 +289,7 @@ export default function SocietyResidents({
   const [viewRow, setViewRow] = useState<ResidentRecord | null>(null); // row shown in the modal
   const [editRow, setEditRow] = useState<ResidentRecord | null>(null); // row being edited
   const [edited, setEdited] = useState<Record<number, ResidentRecord>>({}); // saved changes by id
+  const [familyOpen, setFamilyOpen] = useState(false); // NEW: Family Members modal
 
   // Saved changes replace the old row
   const allRecords = records.map((r) => edited[r.id] ?? r);
@@ -321,15 +310,19 @@ export default function SocietyResidents({
       (!filters.status || r.status === filters.status),
   );
 
-  // Pagination. The unfiltered sample data shows the same numbers as the design
-  const isDesignPreview = records === INITIAL_RECORDS && !q && activeFilterCount === 0;
-  const totalRecords = isDesignPreview ? SAMPLE_TOTAL_RECORDS : list.length;
-  const totalPages = isDesignPreview ? SAMPLE_TOTAL_PAGES : Math.max(1, Math.ceil(list.length / PAGE_SIZE));
+  // Pagination
+  const totalPages = Math.max(1, Math.ceil(list.length / PAGE_SIZE));
   const current = Math.min(page, totalPages);
   const start = (current - 1) * PAGE_SIZE;
-  const rows = isDesignPreview ? list : list.slice(start, start + PAGE_SIZE);
-  const end = isDesignPreview ? Math.min(start + PAGE_SIZE, totalRecords) : start + rows.length;
-  const pages = pageList(current, totalPages);
+  const rows = list.slice(start, start + PAGE_SIZE);
+
+  // Page number buttons: at most 10 at a time, moving with the current page
+  const firstBtn = Math.max(
+    1,
+    Math.min(current - Math.floor(MAX_PAGE_BUTTONS / 2), totalPages - MAX_PAGE_BUTTONS + 1),
+  );
+  const lastBtn = Math.min(totalPages, firstBtn + MAX_PAGE_BUTTONS - 1);
+  const pages = Array.from({ length: lastBtn - firstBtn + 1 }, (_, i) => firstBtn + i);
 
   const menuRow = allRecords.find((r) => r.id === menu?.id);
 
@@ -361,6 +354,13 @@ export default function SocietyResidents({
     runAction((row) => {
       setEditRow(row);
       onEdit?.(row);
+    });
+
+  // NEW: Manage Family (menu): open the Family Members modal, then run the page callback
+  const handleManageFamily = () =>
+    runAction((row) => {
+      setFamilyOpen(true);
+      onManageFamily?.(row);
     });
 
   // Edit Resident button inside the modal: close the modal, open the edit modal and run the page callback
@@ -399,9 +399,6 @@ export default function SocietyResidents({
     </button>
   );
 
-  const pageButton =
-    "inline-flex h-7 min-w-7 cursor-pointer items-center justify-center rounded-md px-2 text-[11px] disabled:cursor-not-allowed disabled:opacity-40";
-
   return (
     <div className="mx-auto flex w-full max-w-350 flex-col gap-4">
       {/* Header */}
@@ -413,9 +410,6 @@ export default function SocietyResidents({
           </p>
         </div>
         <div className="flex shrink-0 flex-wrap items-center gap-2">
-          <button type="button" onClick={onExport} className={OUTLINE_BTN}>
-            <Upload className="h-3.5 w-3.5" /> Export
-          </button>
           <button
             type="button"
             onClick={() => {
@@ -425,6 +419,9 @@ export default function SocietyResidents({
             className={GRADIENT_BTN}
           >
             <Plus className="h-3.5 w-3.5" /> Add Resident
+          </button>
+          <button type="button" onClick={onExport} className={OUTLINE_BTN}>
+            <Upload className="h-3.5 w-3.5" /> Export
           </button>
         </div>
       </motion.div>
@@ -609,35 +606,48 @@ export default function SocietyResidents({
             ))}
           </div>
 
-          {/* Pagination */}
-          <div className="mt-3 flex flex-col items-center gap-3 sm:flex-row sm:justify-between">
-            <p className="text-[11px] text-slate-400">
-              Showing <b className="text-slate-200">{start + 1}–{end}</b> of{" "}
-              <b className="text-slate-200">{totalRecords.toLocaleString("en-US")}</b> residents
-            </p>
-            <nav aria-label="Pagination" className="flex flex-wrap items-center justify-center gap-1">
-              <button type="button" aria-label="Previous page" disabled={current === 1} onClick={() => setPage(current - 1)} className={`${pageButton} bg-white text-slate-700`}>
+          {/* Pagination: 10 rows per page, pages grow with the data */}
+          <div className="mt-4 flex flex-col items-center justify-between gap-3 text-[11px] text-slate-400 sm:flex-row">
+            <span>
+              Showing {start + 1}-{start + rows.length} of {list.length} residents
+            </span>
+            <div className="flex flex-wrap items-center justify-center gap-1">
+              <button
+                type="button"
+                onClick={() => setPage(Math.max(1, current - 1))}
+                disabled={current === 1}
+                aria-label="Previous page"
+                className="flex h-7 w-7 cursor-pointer items-center justify-center rounded-md border border-[#272D39] hover:bg-white/5 disabled:cursor-not-allowed disabled:opacity-40"
+              >
                 <ChevronLeft className="h-3.5 w-3.5" />
               </button>
-              {pages.map((n) =>
-                typeof n === "number" ? (
-                  <button
-                    key={n}
-                    type="button"
-                    aria-current={n === current ? "page" : undefined}
-                    onClick={() => setPage(n)}
-                    className={`${pageButton} ${n === current ? "bg-[#155DFC] text-white" : "text-slate-400 hover:bg-white/5"}`}
-                  >
-                    {n}
-                  </button>
-                ) : (
-                  <span key={n} className="px-1 text-[11px] text-slate-500">…</span>
-                ),
-              )}
-              <button type="button" aria-label="Next page" disabled={current === totalPages} onClick={() => setPage(current + 1)} className={`${pageButton} bg-white text-slate-700`}>
+
+              {pages.map((p) => (
+                <button
+                  key={p}
+                  type="button"
+                  onClick={() => setPage(p)}
+                  aria-current={p === current ? "page" : undefined}
+                  className={`h-7 min-w-7 cursor-pointer rounded-md border px-1.5 text-[11px] ${
+                    p === current
+                      ? "border-transparent bg-linear-to-br from-[#6C63FF] to-[#4DA3FF] font-semibold text-white"
+                      : "border-[#272D39] hover:bg-white/5"
+                  }`}
+                >
+                  {p}
+                </button>
+              ))}
+
+              <button
+                type="button"
+                onClick={() => setPage(Math.min(totalPages, current + 1))}
+                disabled={current === totalPages}
+                aria-label="Next page"
+                className="flex h-7 w-7 cursor-pointer items-center justify-center rounded-md border border-[#272D39] hover:bg-white/5 disabled:cursor-not-allowed disabled:opacity-40"
+              >
                 <ChevronRight className="h-3.5 w-3.5" />
               </button>
-            </nav>
+            </div>
           </div>
         </motion.div>
       )}
@@ -672,13 +682,22 @@ export default function SocietyResidents({
         floors={FLOORS}
       />
 
+      {/* NEW: Family Members modal (opens from the "Manage Family" menu item) */}
+      <FamilyMembersModal
+        open={familyOpen}
+        onClose={() => setFamilyOpen(false)}
+        onAdd={() => console.log("open add member form")}
+        onEdit={(m) => console.log("edit", m)}
+        onDelete={(m) => console.log("deleted", m)}
+      />
+
       {/* Three dot menu */}
       {menu && menuRow && (
         <ActionMenu
           menu={menu}
           onView={handleView}
           onEdit={handleEdit}
-          onManageFamily={() => runAction(onManageFamily)}
+          onManageFamily={handleManageFamily} // NEW: was runAction(onManageFamily)
           onClose={() => setMenu(null)}
         />
       )}

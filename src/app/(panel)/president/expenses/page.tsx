@@ -28,6 +28,10 @@ import AddExpenseModal, {
 } from "@/Components/AddExpenseModal";
 // ADDED: view expense details popup
 import ViewExpenseDetailsModal from "@/Components/ViewExpenseDetailsModal";
+// ADDED: Filter modal
+import FilterExpenseModal, {
+  EMPTY_EXPENSE_FILTERS,
+} from "@/Components/FilterExpenseModal";
 
 /* ---------- Animation (same as residents master) ---------- */
 
@@ -180,6 +184,9 @@ export default function ExpensesPage() {
   const [expenses, setExpenses] = useState<Expense[]>(initialExpenses);
   // Add form open / close (true = form is visible)
   const [open, setOpen] = useState(false);
+  // ADDED: Filter modal open / closed and applied filters
+  const [filterOpen, setFilterOpen] = useState(false);
+  const [filters, setFilters] = useState(EMPTY_EXPENSE_FILTERS);
   // ADDED: expense shown in the View Details popup (null = popup closed)
   const [viewing, setViewing] = useState<Expense | null>(null);
   // Open action menu (fixed position so the table scroll area never clips it)
@@ -409,8 +416,10 @@ export default function ExpensesPage() {
           />
         </div>
 
+        {/* ADDED: Filter button opens the Filter modal */}
         <button
           type="button"
+          onClick={() => setFilterOpen(true)}
           className="flex cursor-pointer items-center justify-center gap-2 rounded-lg border border-[#272D39] px-4 py-2 text-xs text-slate-300 hover:bg-white/5"
         >
           <SlidersHorizontal className="h-3.5 w-3.5" /> Filters
@@ -665,6 +674,14 @@ export default function ExpensesPage() {
         onClose={() => setOpen(false)}
         onSave={handleSave}
         categories={expenseCategories}
+      />
+
+      {/* ADDED: Filter modal (opens when filterOpen = true) */}
+      <FilterExpenseModal
+        open={filterOpen}
+        onClose={() => setFilterOpen(false)}
+        initial={filters}
+        onApply={setFilters}
       />
 
       {/* ADDED: View Details popup (opens when viewing has an expense) */}

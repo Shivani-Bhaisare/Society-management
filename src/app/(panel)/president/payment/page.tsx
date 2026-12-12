@@ -35,6 +35,10 @@ import AddRecordPaymentModal, {
 } from "@/Components/AddRecordPaymentModal";
 // ADDED: view payment details popup
 import ViewPaymentDetailsModal from "@/Components/ViewPaymentDetailsModal";
+// ADDED: Filter modal
+import FilterPaymentModal, {
+  EMPTY_PAYMENT_FILTERS,
+} from "@/Components/FilterPaymentModal";
 
 /* ---------- Animation (same as maintenance billing) ---------- */
 
@@ -222,6 +226,9 @@ export default function PaymentsPage() {
   const [payments, setPayments] = useState<Payment[]>(initialPayments);
   // Add form open / close (true = form is visible)
   const [open, setOpen] = useState(false);
+  // ADDED: Filter modal open / closed and applied filters
+  const [filterOpen, setFilterOpen] = useState(false);
+  const [filters, setFilters] = useState(EMPTY_PAYMENT_FILTERS);
   // ADDED: payment shown in the View Details popup (null = popup closed)
   const [viewing, setViewing] = useState<Payment | null>(null);
   // ADDED: small message shown at the bottom (example: "Receipt sent")
@@ -497,8 +504,10 @@ export default function PaymentsPage() {
           />
         </div>
 
+        {/* ADDED: Filter button opens the Filter modal */}
         <button
           type="button"
+          onClick={() => setFilterOpen(true)}
           className="flex shrink-0 cursor-pointer items-center justify-center gap-2 rounded-lg border border-[#272D39] px-4 py-2 text-xs text-slate-300 hover:bg-white/5"
         >
           <SlidersHorizontal className="h-3.5 w-3.5" />
@@ -741,6 +750,14 @@ export default function PaymentsPage() {
         open={open}
         onClose={() => setOpen(false)}
         onSave={handleSave}
+      />
+
+      {/* ADDED: Filter modal (opens when filterOpen = true) */}
+      <FilterPaymentModal
+        open={filterOpen}
+        onClose={() => setFilterOpen(false)}
+        initial={filters}
+        onApply={setFilters}
       />
 
       {/* ADDED: View Details popup (opens when viewing has a payment) */}

@@ -1,11 +1,13 @@
 "use client";
 
-import { useMemo, useState, type ReactNode } from "react";
+import { useEffect, useMemo, useState, type ReactNode } from "react";
 import Link from "next/link";
 import { motion, type Variants } from "framer-motion";
 import {
   ArrowRight,
   Check,
+  ChevronLeft,
+  ChevronRight,
   Clock,
   CreditCard,
   FileText,
@@ -19,6 +21,14 @@ import {
   Upload,
   Wallet,
 } from "lucide-react";
+// ADDED: Record Transaction modal
+import AddRecordTransactionModal, {
+  type TransactionPayload,
+} from "@/Components/AddRecordTransactionModal";
+// ADDED: Filter modal
+import FilterFinanceModal, {
+  EMPTY_FINANCE_FILTERS,
+} from "@/Components/FilterFinanceModal";
 
 /* ---------- Animation (same as residents master) ---------- */
 
@@ -39,6 +49,11 @@ const item: Variants = {
     transition: { duration: 0.7, ease: EASE },
   },
 };
+
+/* ---------- ADDED: Pagination (same as committee page) ---------- */
+
+const PAGE_SIZE = 10; // 10 transactions per page, the 11th goes to the next page
+const MAX_PAGE_BUTTONS = 10; // at most 10 page number buttons at a time
 
 /* ---------- Data (replace with API data later) ---------- */
 
@@ -192,6 +207,13 @@ export default function FinanceOverviewPage() {
   const [range, setRange] = useState<Range>("6M");
   // Search text for the transactions table
   const [query, setQuery] = useState("");
+  // ADDED: Pagination - current page number
+  const [page, setPage] = useState(1);
+  // ADDED: Record Transaction modal open / closed
+  const [recordOpen, setRecordOpen] = useState(false);
+  // ADDED: Filter modal open / closed and applied filters
+  const [open, setOpen] = useState(false);
+  const [filters, setFilters] = useState(EMPTY_FINANCE_FILTERS);
 
   const data = chartData[range];
 
@@ -211,6 +233,38 @@ export default function FinanceOverviewPage() {
       ),
     );
   }, [query]);
+
+  // ADDED: Pagination - total pages from the data
+  const totalPages = Math.max(1, Math.ceil(list.length / PAGE_SIZE));
+
+  // ADDED: Pagination - keep the current page valid when the list gets shorter
+  useEffect(() => {
+    if (page > totalPages) setPage(totalPages);
+  }, [page, totalPages]);
+
+  // ADDED: Pagination - only the rows of the current page
+  const pageRows = list.slice((page - 1) * PAGE_SIZE, page * PAGE_SIZE);
+
+  // ADDED: Pagination - page number buttons, moving with the current page
+  const firstBtn = Math.max(
+    1,
+    Math.min(page - Math.floor(MAX_PAGE_BUTTONS / 2), totalPages - MAX_PAGE_BUTTONS + 1),
+  );
+  const lastBtn = Math.min(totalPages, firstBtn + MAX_PAGE_BUTTONS - 1);
+  const pages = Array.from(
+    { length: lastBtn - firstBtn + 1 },
+    (_, i) => firstBtn + i,
+  );
+
+  // ADDED: Pagination - "Showing X-Y of Z" numbers
+  const start = list.length ? (page - 1) * PAGE_SIZE + 1 : 0;
+  const end = Math.min(page * PAGE_SIZE, list.length);
+
+  // ADDED: runs when the Record Transaction form is saved
+  const handleSaveTransaction = (data: TransactionPayload) => {
+    // TODO: call the API here to save the transaction
+    console.log("New transaction:", data);
+  };
 
   return (
     <div className="mx-auto flex w-full max-w-350 flex-col gap-4">
@@ -232,8 +286,10 @@ export default function FinanceOverviewPage() {
 
         {/* Record Transaction first, then Export */}
         <motion.div variants={item} className="flex items-center gap-2">
+          {/* CHANGED: button now opens the Record Transaction modal */}
           <button
             type="button"
+            onClick={() => setRecordOpen(true)}
             className="flex cursor-pointer items-center justify-center gap-2 rounded-lg bg-linear-to-r from-[#6C63FF] to-[#4DA3FF] px-4 py-2.5 text-xs font-semibold text-white transition hover:opacity-90 active:scale-95"
           >
             <Plus className="h-3.5 w-3.5" /> Record Transaction
@@ -531,14 +587,19 @@ export default function FinanceOverviewPage() {
             <Search className="pointer-events-none absolute left-3 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-slate-500" />
             <input
               value={query}
-              onChange={(e) => setQuery(e.target.value)}
+              onChange={(e) => {
+                setQuery(e.target.value);
+                setPage(1); // ADDED: new search starts from page 1
+              }}
               placeholder="Search by ID, Description, Category..."
               className="w-full rounded-xl border border-[#272D39] bg-[#10131A] py-2 pl-9 pr-3 text-xs text-slate-200 outline-none placeholder:text-slate-500 focus:border-[#A29CFF]/60"
             />
           </div>
 
+          {/* ADDED: Filter button opens the Filter modal */}
           <button
             type="button"
+            onClick={() => setOpen(true)}
             className="flex shrink-0 cursor-pointer items-center justify-center gap-2 rounded-lg border border-[#272D39] px-4 py-2 text-xs text-slate-300 hover:bg-white/5"
           >
             <SlidersHorizontal className="h-3.5 w-3.5" />
@@ -562,7 +623,7 @@ export default function FinanceOverviewPage() {
               </thead>
 
               <tbody>
-                {list.map((t) => (
+                {pageRows.map((t) => (
                   <tr key={t.id} className="hover:bg-white/2">
                     <td className={td}>{t.id}</td>
                     <td className={td}>{t.date}</td>
@@ -599,8 +660,67 @@ export default function FinanceOverviewPage() {
               </tbody>
             </table>
           </div>
+
+          {/* ADDED: Pagination (same as committee page) */}
+          <div className="flex flex-col items-center justify-between gap-3 border-t border-[#272D39] px-4 py-3 text-[11px] text-slate-400 sm:flex-row">
+            <span>
+              Showing {start}-{end} of {list.length} transactions
+            </span>
+            <div className="flex flex-wrap items-center justify-center gap-1">
+              <button
+                type="button"
+                onClick={() => setPage((p) => Math.max(1, p - 1))}
+                disabled={page === 1}
+                aria-label="Previous page"
+                className="flex h-7 w-7 cursor-pointer items-center justify-center rounded-md border border-[#272D39] hover:bg-white/5 disabled:cursor-not-allowed disabled:opacity-40"
+              >
+                <ChevronLeft className="h-3.5 w-3.5" />
+              </button>
+
+              {pages.map((p) => (
+                <button
+                  key={p}
+                  type="button"
+                  onClick={() => setPage(p)}
+                  className={`h-7 min-w-7 cursor-pointer rounded-md border px-1.5 text-[11px] ${
+                    p === page
+                      ? "border-transparent bg-linear-to-br from-[#6C63FF] to-[#4DA3FF] font-semibold text-white"
+                      : "border-[#272D39] hover:bg-white/5"
+                  }`}
+                >
+                  {p}
+                </button>
+              ))}
+
+              <button
+                type="button"
+                onClick={() => setPage((p) => Math.min(totalPages, p + 1))}
+                disabled={page === totalPages}
+                aria-label="Next page"
+                className="flex h-7 w-7 cursor-pointer items-center justify-center rounded-md border border-[#272D39] hover:bg-white/5 disabled:cursor-not-allowed disabled:opacity-40"
+              >
+                <ChevronRight className="h-3.5 w-3.5" />
+              </button>
+            </div>
+          </div>
         </div>
       </motion.section>
+
+      {/* ADDED: Record Transaction modal (opens when recordOpen = true) */}
+      <AddRecordTransactionModal
+        open={recordOpen}
+        period="September 2026"
+        onClose={() => setRecordOpen(false)}
+        onSave={handleSaveTransaction}
+      />
+
+      {/* ADDED: Filter modal (opens when open = true) */}
+      <FilterFinanceModal
+        open={open}
+        onClose={() => setOpen(false)}
+        initial={filters}
+        onApply={setFilters}
+      />
     </div>
   );
 }

@@ -43,6 +43,11 @@ const item: Variants = {
   },
 };
 
+/* ---------- Pagination ---------- */
+
+const PAGE_SIZE = 10; // 10 staff per page, the 11th goes to the next page
+const MAX_PAGE_BUTTONS = 10; // at most 10 page number buttons at a time
+
 /* ---------- Types ---------- */
 
 type StaffStatus = "Active" | "On Leave" | "Inactive";
@@ -88,9 +93,6 @@ const COLUMNS: { label: string; center?: boolean }[] = [
   { label: "Employment Status", center: true },
   { label: "Action", center: true },
 ];
-
-// Rows shown on one page
-const ROWS_PER_PAGE = 5;
 
 // Size of the action menu (px), used to keep it inside the screen
 const MENU_WIDTH = 170;
@@ -141,14 +143,6 @@ function StatusBadge({ status }: { status: StaffStatus }) {
       {status}
     </span>
   );
-}
-
-// Page numbers with "…" for long lists, example: 1 2 3 4 5 … 74
-function getPages(total: number, current: number): (number | "…")[] {
-  if (total <= 7) return Array.from({ length: total }, (_, i) => i + 1);
-  if (current <= 4) return [1, 2, 3, 4, 5, "…", total];
-  if (current >= total - 3) return [1, "…", total - 4, total - 3, total - 2, total - 1, total];
-  return [1, "…", current - 1, current, current + 1, "…", total];
 }
 
 // Convert a table row into the data the view modal needs
@@ -238,11 +232,31 @@ export default function StaffManagementPage() {
     );
   }, [staff, query, statusFilter, departmentFilter]);
 
-  // Pagination
-  const totalPages = Math.max(1, Math.ceil(filtered.length / ROWS_PER_PAGE));
-  const currentPage = Math.min(page, totalPages);
-  const startIndex = (currentPage - 1) * ROWS_PER_PAGE;
-  const rows = filtered.slice(startIndex, startIndex + ROWS_PER_PAGE);
+  // Total pages from the data: 10 rows fill one page, the rest moves to the next page
+  const totalPages = Math.max(1, Math.ceil(filtered.length / PAGE_SIZE));
+
+  // Keep the current page valid when the list gets shorter (search / filter / API refresh)
+  useEffect(() => {
+    if (page > totalPages) setPage(totalPages);
+  }, [page, totalPages]);
+
+  // Only the 10 rows of the current page
+  const pageRows = filtered.slice((page - 1) * PAGE_SIZE, page * PAGE_SIZE);
+
+  // Page number buttons: at most 10 at a time, moving with the current page
+  const firstBtn = Math.max(
+    1,
+    Math.min(page - Math.floor(MAX_PAGE_BUTTONS / 2), totalPages - MAX_PAGE_BUTTONS + 1),
+  );
+  const lastBtn = Math.min(totalPages, firstBtn + MAX_PAGE_BUTTONS - 1);
+  const pages = Array.from(
+    { length: lastBtn - firstBtn + 1 },
+    (_, i) => firstBtn + i,
+  );
+
+  // "Showing X-Y of Z" numbers
+  const start = filtered.length ? (page - 1) * PAGE_SIZE + 1 : 0;
+  const end = Math.min(page * PAGE_SIZE, filtered.length);
 
   // The staff member whose action menu is open
   const menuStaff = menu ? staff.find((s) => s.id === menu.id) : undefined;
@@ -426,7 +440,7 @@ export default function StaffManagementPage() {
               value={query}
               onChange={(e) => {
                 setQuery(e.target.value);
-                setPage(1);
+                setPage(1); // new search starts from page 1
               }}
               placeholder="Search by Name Staff ID or Mobile Number..."
               aria-label="Search staff"
@@ -512,14 +526,15 @@ export default function StaffManagementPage() {
               </tr>
             </thead>
             <tbody>
-              {rows.length === 0 ? (
+              {/* Only the 10 rows of the current page */}
+              {pageRows.length === 0 ? (
                 <tr>
                   <td colSpan={COLUMNS.length} className="px-4 py-10 text-center text-xs text-slate-500">
                     No staff members found
                   </td>
                 </tr>
               ) : (
-                rows.map((s) => (
+                pageRows.map((s) => (
                   <tr
                     key={s.id}
                     className="border-b border-[#272D39] transition-colors last:border-0 hover:bg-white/2"
@@ -561,49 +576,43 @@ export default function StaffManagementPage() {
           </table>
         </div>
 
-        {/* Footer: result count + pagination */}
-        <div className="flex flex-col gap-3 border-t border-[#272D39] px-4 py-3 sm:flex-row sm:items-center sm:justify-between">
-          <p className="text-[10px] text-slate-400">
-            {filtered.length === 0
-              ? "Showing 0 staff members"
-              : `Showing ${startIndex + 1}-${startIndex + rows.length} of ${filtered.length} staff members`}
-          </p>
-
-          <div className="flex flex-wrap items-center gap-1">
+        {/* Pagination (same as committee page): 10 rows per page, pages grow with the data */}
+        <div className="flex flex-col items-center justify-between gap-3 border-t border-[#272D39] px-4 py-3 text-[11px] text-slate-400 sm:flex-row">
+          <span>
+            Showing {start}-{end} of {filtered.length} staff members
+          </span>
+          <div className="flex flex-wrap items-center justify-center gap-1">
             <button
               type="button"
-              disabled={currentPage === 1}
-              onClick={() => setPage(currentPage - 1)}
+              onClick={() => setPage((p) => Math.max(1, p - 1))}
+              disabled={page === 1}
               aria-label="Previous page"
-              className="flex h-6 w-6 cursor-pointer items-center justify-center rounded bg-white text-black transition active:scale-95 disabled:cursor-not-allowed disabled:opacity-50"
+              className="flex h-7 w-7 cursor-pointer items-center justify-center rounded-md border border-[#272D39] hover:bg-white/5 disabled:cursor-not-allowed disabled:opacity-40"
             >
               <ChevronLeft className="h-3.5 w-3.5" />
             </button>
-            {getPages(totalPages, currentPage).map((p, i) =>
-              p === "…" ? (
-                <span key={`gap-${i}`} className="px-1 text-[10px] text-slate-400">
-                  …
-                </span>
-              ) : (
-                <button
-                  key={p}
-                  type="button"
-                  onClick={() => setPage(p)}
-                  aria-current={p === currentPage ? "page" : undefined}
-                  className={`h-6 min-w-6 cursor-pointer rounded px-1.5 text-[10px] font-medium transition active:scale-95 ${
-                    p === currentPage ? "bg-blue-600 text-white" : "text-slate-400 hover:bg-white/5 hover:text-white"
-                  }`}
-                >
-                  {p}
-                </button>
-              ),
-            )}
+
+            {pages.map((p) => (
+              <button
+                key={p}
+                type="button"
+                onClick={() => setPage(p)}
+                className={`h-7 min-w-7 cursor-pointer rounded-md border px-1.5 text-[11px] ${
+                  p === page
+                    ? "border-transparent bg-linear-to-br from-[#6C63FF] to-[#4DA3FF] font-semibold text-white"
+                    : "border-[#272D39] hover:bg-white/5"
+                }`}
+              >
+                {p}
+              </button>
+            ))}
+
             <button
               type="button"
-              disabled={currentPage === totalPages}
-              onClick={() => setPage(currentPage + 1)}
+              onClick={() => setPage((p) => Math.min(totalPages, p + 1))}
+              disabled={page === totalPages}
               aria-label="Next page"
-              className="flex h-6 w-6 cursor-pointer items-center justify-center rounded bg-white text-black transition active:scale-95 disabled:cursor-not-allowed disabled:opacity-50"
+              className="flex h-7 w-7 cursor-pointer items-center justify-center rounded-md border border-[#272D39] hover:bg-white/5 disabled:cursor-not-allowed disabled:opacity-40"
             >
               <ChevronRight className="h-3.5 w-3.5" />
             </button>

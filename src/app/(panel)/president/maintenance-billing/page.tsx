@@ -11,12 +11,10 @@ import { motion, type Variants } from "framer-motion";
 import {
   AlertTriangle,
   Bell,
-  CheckCircle2,
   // ADDED: arrows for the pagination buttons
   ChevronLeft,
   ChevronRight,
   Clock,
-  CreditCard,
   Download,
   Eye,
   FileText,
@@ -153,9 +151,6 @@ const statusStyle: Record<InvoiceStatus, string> = {
 const menuItems = [
   { label: "View Details", icon: Eye, danger: false },
   { label: "Send Reminder", icon: Bell, danger: false },
-  { label: "Record Payment", icon: CreditCard, danger: false },
-  { label: "Mark as Paid", icon: CheckCircle2, danger: false },
-  { label: "Apply Late Fee", icon: Percent, danger: false },
   { label: "Download PDF", icon: Download, danger: true },
 ];
 
@@ -323,9 +318,9 @@ export default function MaintenanceBillingPage() {
     e.stopPropagation();
     if (menu?.id === id) return setMenu(null);
     const rect = e.currentTarget.getBoundingClientRect();
-    // Menu is ~170px wide and ~220px tall; flip up if there is no room below
+    // Menu is ~170px wide and ~110px tall (3 items); flip up if there is no room below
     const top =
-      rect.bottom + 220 > window.innerHeight ? rect.top - 220 : rect.bottom + 6;
+      rect.bottom + 110 > window.innerHeight ? rect.top - 110 : rect.bottom + 6;
     setMenu({ id, top, left: rect.right - 170 });
   };
 

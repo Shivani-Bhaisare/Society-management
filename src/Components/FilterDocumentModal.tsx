@@ -175,7 +175,7 @@ function Body({
       onClick={onClose}
       className="fixed inset-0 z-100 flex items-center justify-center bg-black/70 p-3 backdrop-blur-sm sm:p-5"
     >
-      {/* Modal: full width on mobile, max-w-lg from sm screens */}
+      {/* Modal: full width on mobile, max-w-md from sm screens (CHANGED: was max-w-lg, now same as FilterCustomFieldModal) */}
       <motion.form
         onSubmit={apply}
         noValidate
@@ -184,7 +184,7 @@ function Body({
         exit={{ opacity: 0, scale: 0.95, y: 20 }}
         transition={{ duration: 0.4, ease: [0.22, 1, 0.36, 1] }}
         onClick={(e) => e.stopPropagation()}
-        className="flex max-h-full w-full max-w-full flex-col overflow-hidden rounded-2xl border border-[#272D39] bg-[#10131A] text-white shadow-2xl sm:max-w-lg"
+        className="flex max-h-full w-full max-w-full flex-col overflow-hidden rounded-2xl border border-[#272D39] bg-[#10131A] text-white shadow-2xl sm:max-w-md"
       >
         {/* Header */}
         <div className="flex shrink-0 items-center justify-between gap-3 p-3.5 pb-2 sm:p-4 sm:pb-2 lg:p-5 lg:pb-2">
