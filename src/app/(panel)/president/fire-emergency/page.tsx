@@ -19,6 +19,7 @@ import {
   ChevronLeft,
   ChevronRight,
   ChevronDown,
+  XCircle, // ADDED: icon for the Cancel Drill button
 } from "lucide-react";
 // ADDED: import the Log Emergency drawer (change the path to match your folder)
 import AddEmergencyLogModal from "@/Components/AddEmergencyLogModal";
@@ -30,6 +31,8 @@ import AddEquipmentModal from "@/Components/AddEquipmentModal";
 import AddEmergencyContactModal from "@/Components/AddEmergencyContactModal";
 // ADDED: import the Add Schedule Fire Drill modal
 import AddScheduleFireDrillModal from "@/Components/AddScheduleFireDrillModal";
+// ADDED: import the Cancel Drill confirm popup
+import CancelDrillModal from "@/Components/CancelDrillModal";
 
 /* ---------- Animation (same as accounting page) ---------- */
 
@@ -505,6 +508,14 @@ export default function FireEmergencyPage() {
   // ADDED (FIX): controls whether the Schedule Fire Drill drawer is open
   const [drillOpen, setDrillOpen] = useState(false);
 
+  // ADDED: controls whether the Cancel Drill confirm popup is open
+  const [cancelOpen, setCancelOpen] = useState(false);
+
+  // ADDED: the upcoming drill (null = it was cancelled)
+  const [drill, setDrill] = useState<typeof upcomingDrill | null>(
+    upcomingDrill,
+  );
+
   // ADDED: holds the incident whose View Details modal is open (null = closed)
   const [selectedIncident, setSelectedIncident] = useState<Incident | null>(
     null,
@@ -609,6 +620,13 @@ export default function FireEmergencyPage() {
   const sendAlert = () => {
     if (!messageValid) return;
     setMessage("");
+  };
+
+  // ADDED: confirm cancel -> remove the upcoming drill and close the popup
+  // (replace with API call later)
+  const confirmCancelDrill = () => {
+    setDrill(null);
+    setCancelOpen(false);
   };
 
   // Reusable action button for both tables
@@ -1062,25 +1080,36 @@ export default function FireEmergencyPage() {
               <p className="text-[10px] font-semibold uppercase tracking-wide text-slate-400">
                 Upcoming Drill
               </p>
-              <p className="mt-1.5 text-sm font-semibold">
-                {upcomingDrill.date}
-              </p>
 
-              <p className="mt-2 flex items-center gap-1.5 text-[11px] text-slate-300">
-                <MapPin className="h-3 w-3 text-slate-400" />
-                {upcomingDrill.place}
-              </p>
-              <p className="mt-1 flex items-center gap-1.5 text-[11px] text-slate-300">
-                <User className="h-3 w-3 text-slate-400" />
-                Coordinator : {upcomingDrill.coordinator}
-              </p>
+              {/* CHANGED: shows the drill, or an empty message after it is cancelled */}
+              {drill ? (
+                <>
+                  <p className="mt-1.5 text-sm font-semibold">{drill.date}</p>
 
-              <button
-                type="button"
-                className="mt-2 cursor-pointer text-[11px] font-semibold text-red-400 transition hover:text-red-300"
-              >
-                Cancel Drill
-              </button>
+                  <p className="mt-2 flex items-center gap-1.5 text-[11px] text-slate-300">
+                    <MapPin className="h-3 w-3 text-slate-400" />
+                    {drill.place}
+                  </p>
+                  <p className="mt-1 flex items-center gap-1.5 text-[11px] text-slate-300">
+                    <User className="h-3 w-3 text-slate-400" />
+                    Coordinator : {drill.coordinator}
+                  </p>
+
+                  {/* CHANGED: icon added + onClick opens the Cancel Drill popup */}
+                  <button
+                    type="button"
+                    onClick={() => setCancelOpen(true)}
+                    className="mt-2 flex cursor-pointer items-center gap-1.5 text-[11px] font-semibold text-red-400 transition hover:text-red-300"
+                  >
+                    <XCircle className="h-3.5 w-3.5" />
+                    Cancel Drill
+                  </button>
+                </>
+              ) : (
+                <p className="mt-1.5 text-[11px] text-slate-400">
+                  No upcoming drill scheduled.
+                </p>
+              )}
             </div>
 
             {/* Previous drills */}
@@ -1169,6 +1198,14 @@ export default function FireEmergencyPage() {
         open={drillOpen}
         onClose={() => setDrillOpen(false)}
         onSave={(data) => console.log(data)}
+      />
+
+      {/* ADDED: Cancel Drill confirm popup (opens when cancelOpen is true) */}
+      <CancelDrillModal
+        open={cancelOpen}
+        onClose={() => setCancelOpen(false)}
+        onConfirm={confirmCancelDrill}
+        date={drill ? drill.date.split(" ").slice(0, 3).join(" ") : ""}
       />
     </div>
   );

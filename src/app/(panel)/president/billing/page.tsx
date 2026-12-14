@@ -33,9 +33,9 @@ import BillingSettingModal, {
   type ChargeRule,
 } from "@/Components/BillingSettingModal";
 // ADDED: Filter modal
-import FilterMaintenanceModal, {
+import FilterBillingModal, {
   EMPTY_MAINTENANCE_FILTERS,
-} from "@/Components/FilterMaintenanceModal";
+} from "@/Components/FilterBillingModal";
 
 /* ---------- Animation (same as residents master) ---------- */
 
@@ -892,7 +892,7 @@ export default function MaintenanceBillingPage() {
       />
 
       {/* ADDED: Filter modal (opens when filterOpen = true) */}
-      <FilterMaintenanceModal
+      <FilterBillingModal
         open={filterOpen}
         onClose={() => setFilterOpen(false)}
         initial={filters}

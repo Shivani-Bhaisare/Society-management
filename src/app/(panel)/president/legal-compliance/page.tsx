@@ -21,6 +21,16 @@ import {
 } from "lucide-react";
 // View Records modal
 import ViewComplianceRecordModal from "@/Components/ViewComplianceRecordModal";
+// Edit Records modal
+import EditComplianceRecordModal, {
+  type EditCompliancePayload,
+} from "@/Components/EditComplianceRecordModal";
+// ADDED: Add Record modal
+import AddComplianceRecordModal from "@/Components/AddComplianceRecordModal";
+// ADDED: Compliance Calendar tab
+import ComplianceCalendar from "@/Components/ComplianceCalendar";
+// ADDED: Upcoming Renewals & Deadlines tab
+import UpcomingRenewals from "@/Components/UpcomingRenewals";
 
 /* ---------- Animation (same as parking management) ---------- */
 
@@ -60,6 +70,9 @@ type ComplianceRecord = {
   dueDate: string;
   lastUpdate: string;
   status: RecordStatus;
+  // Filled from the Edit Records form
+  description?: string;
+  requiresDocument?: boolean;
 };
 
 /* ---------- Data (replace with API data later) ---------- */
@@ -270,6 +283,10 @@ export default function LegalCompliancePage() {
   const [records, setRecords] = useState<ComplianceRecord[]>(initialRecords);
   // Record shown in the View Records modal (null = modal closed)
   const [viewing, setViewing] = useState<ComplianceRecord | null>(null);
+  // Record shown in the Edit Records modal (null = modal closed)
+  const [editing, setEditing] = useState<ComplianceRecord | null>(null);
+  // ADDED: controls whether the Add Record modal is open
+  const [recordOpen, setRecordOpen] = useState(false);
   // Open action menu (fixed position so the table scroll area never clips it)
   const [menu, setMenu] = useState<{
     id: number;
@@ -323,9 +340,39 @@ export default function LegalCompliancePage() {
     }
     // View Records opens the details modal for the selected row
     if (key === "view") setViewing(records.find((r) => r.id === id) ?? null);
-    // TODO: open the Edit record modal here
-    if (key === "edit") console.log(key, id);
+    // Edit Records opens the edit form for the selected row
+    if (key === "edit") setEditing(records.find((r) => r.id === id) ?? null);
     setMenu(null);
+  };
+
+  // Save changes from the Edit Records form
+  const onSaveRecord = ({ file, ...data }: EditCompliancePayload) => {
+    const today = new Date()
+      .toLocaleDateString("en-GB", {
+        day: "2-digit",
+        month: "short",
+        year: "numeric",
+      })
+      .split(" ")
+      .map((part) => part.slice(0, 4).replace("Sept", "Sep"))
+      .join("-");
+
+    setRecords((prev) =>
+      prev.map((r) =>
+        r.id === data.id
+          ? {
+              ...r,
+              ...data,
+              status: (data.status || r.status) as RecordStatus,
+              // A newly uploaded file replaces the linked document
+              document: file ? file.name : data.document,
+              isFile: file ? true : r.isFile && data.document === r.document,
+              lastUpdate: today,
+            }
+          : r,
+      ),
+    );
+    // TODO: add the API call here
   };
 
   // Export: download the filtered rows as a CSV file
@@ -412,10 +459,11 @@ export default function LegalCompliancePage() {
 
         {/* Add Record first (front), Export after it (behind) */}
         <motion.div variants={item} className="flex flex-wrap items-center gap-2">
+          {/* CHANGED: onClick opens the Add Record modal */}
           <button
             type="button"
             className={gradientBtn}
-            onClick={() => console.log("add record")} // TODO: open Add Record modal here
+            onClick={() => setRecordOpen(true)}
           >
             <Plus className="h-3.5 w-3.5" /> Add Record
           </button>
@@ -491,7 +539,12 @@ export default function LegalCompliancePage() {
           }
         />
 
-        {tab !== "Compliance Register" ? (
+        {/* CHANGED: Calendar and Upcoming Renewals tabs show their own components */}
+        {tab === "Compliance Calendar" ? (
+          <ComplianceCalendar />
+        ) : tab === "Upcoming Renewals & Deadlines" ? (
+          <UpcomingRenewals />
+        ) : tab !== "Compliance Register" ? (
           // Placeholder for the other tabs (add their content here later)
           <div className={`${CARD} p-4`}>
             <p className="py-10 text-center text-xs text-slate-500">
@@ -714,10 +767,29 @@ export default function LegalCompliancePage() {
         open={viewing !== null}
         record={viewing ?? undefined}
         onClose={() => setViewing(null)}
+        onEdit={(rec) => {
+          setViewing(null);
+          setEditing(records.find((r) => r.id === rec.id) ?? null);
+        }}
         onDelete={(rec) => {
           setRecords((prev) => prev.filter((r) => r.id !== rec.id));
           setViewing(null);
         }}
+      />
+
+      {/* Edit Records modal (opens when editing has a record) */}
+      <EditComplianceRecordModal
+        open={editing !== null}
+        record={editing}
+        onClose={() => setEditing(null)}
+        onSave={onSaveRecord}
+      />
+
+      {/* ADDED: Add Record modal (opens when recordOpen is true) */}
+      <AddComplianceRecordModal
+        open={recordOpen}
+        onClose={() => setRecordOpen(false)}
+        onSave={(data) => console.log(data)}
       />
     </div>
   );

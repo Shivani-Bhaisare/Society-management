@@ -158,7 +158,7 @@ const field =
 
 // Outlined button
 const OUTLINE_BTN =
-  "flex cursor-pointer items-center justify-center gap-2 rounded-lg border border-[#272D39] px-4 py-2.5 text-xs text-slate-300 transition-colors hover:bg-white/5 active:scale-95";
+  "flex cursor-pointer items-center justify-center gap-2 rounded-lg border border-[#272D39] px-4 py-2 text-xs text-slate-300 transition-colors hover:bg-white/5 active:scale-95";
 
 // REMOVED: GRADIENT_BTN (it was only used by the "View Parcel Records" button)
 

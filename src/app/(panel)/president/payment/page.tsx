@@ -488,7 +488,7 @@ export default function PaymentsPage() {
         initial="hidden"
         whileInView="show"
         viewport={VIEWPORT}
-        className={`${CARD} flex items-center gap-2 p-3`}
+        className={`${CARD} flex items-center justify-between gap-2 p-3`}
       >
         <div className="relative flex-1">
           <Search className="pointer-events-none absolute left-3 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-slate-500" />
@@ -500,7 +500,7 @@ export default function PaymentsPage() {
               setPage(1);
             }}
             placeholder="Search by Payer, Invoice, Unit..."
-            className="w-full rounded-xl border border-[#272D39] bg-[#10131A] py-2 pl-9 pr-3 text-xs text-slate-200 outline-none placeholder:text-slate-500 focus:border-[#A29CFF]/60"
+            className="w-full rounded-lg border border-[#272D39] bg-[#10131A] py-2 pl-9 pr-3 text-xs text-slate-200 outline-none placeholder:text-slate-500 focus:border-[#A29CFF]/60"
           />
         </div>
 

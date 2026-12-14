@@ -34,6 +34,10 @@ import ViewCommitteeProfileModal from "@/Components/ViewCommitteeProfileModal";
 import EditCommitteeMemberModal, {
   type EditMemberPayload,
 } from "@/Components/EditCommitteeMemberModal";
+// Filter modal
+import FilterCommitteeModal, {
+  EMPTY_COMMITTEE_FILTERS,
+} from "@/Components/FilterCommitteeModal";
 
 /* ---------- Animation (same as residents / dashboard) ---------- */
 
@@ -339,6 +343,9 @@ export default function CommitteePage() {
   const [viewing, setViewing] = useState<Member | null>(null);
   // ADDED: member shown in the Edit drawer (null = drawer closed)
   const [editing, setEditing] = useState<Member | null>(null);
+  // Filter modal open / closed and applied filters
+  const [filterOpen, setFilterOpen] = useState(false);
+  const [filters, setFilters] = useState(EMPTY_COMMITTEE_FILTERS);
   // Open action menu (fixed position so the table scroll area never clips it)
   const [menu, setMenu] = useState<{
     id: number;
@@ -648,6 +655,7 @@ export default function CommitteePage() {
 
         <button
           type="button"
+          onClick={() => setFilterOpen(true)}
           className="flex cursor-pointer items-center justify-center gap-2 rounded-lg border border-[#272D39] px-4 py-2 text-xs text-slate-300 hover:bg-white/5"
         >
           <SlidersHorizontal className="h-3.5 w-3.5" /> Filters
@@ -1011,6 +1019,14 @@ export default function CommitteePage() {
         member={editing}
         onClose={() => setEditing(null)}
         onSave={handleEdit}
+      />
+
+      {/* Filter modal (opens when filterOpen = true) */}
+      <FilterCommitteeModal
+        open={filterOpen}
+        onClose={() => setFilterOpen(false)}
+        initial={filters}
+        onApply={setFilters}
       />
     </div>
   );
