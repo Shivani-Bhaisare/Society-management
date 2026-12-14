@@ -19,6 +19,8 @@ import {
   Trash2,
   Upload,
 } from "lucide-react";
+// View Records modal
+import ViewComplianceRecordModal from "@/Components/ViewComplianceRecordModal";
 
 /* ---------- Animation (same as parking management) ---------- */
 
@@ -111,8 +113,10 @@ const statusOptions = [
   "Overdue",
 ];
 
-// Number of records shown on one page
-const PAGE_SIZE = 3;
+// 10 records per page, the 11th goes to the next page
+const PAGE_SIZE = 10;
+// At most 10 page number buttons at a time
+const MAX_PAGE_BUTTONS = 10;
 
 // Compliance record rows
 const initialRecords: ComplianceRecord[] = [
@@ -264,6 +268,8 @@ export default function LegalCompliancePage() {
   const [statusFilter, setStatusFilter] = useState(statusOptions[0]);
   // Record rows (kept in state so Delete can update the table)
   const [records, setRecords] = useState<ComplianceRecord[]>(initialRecords);
+  // Record shown in the View Records modal (null = modal closed)
+  const [viewing, setViewing] = useState<ComplianceRecord | null>(null);
   // Open action menu (fixed position so the table scroll area never clips it)
   const [menu, setMenu] = useState<{
     id: number;
@@ -315,8 +321,10 @@ export default function LegalCompliancePage() {
     if (key === "delete") {
       setRecords((prev) => prev.filter((r) => r.id !== id));
     }
-    // TODO: open the View / Edit record modals here
-    if (key === "view" || key === "edit") console.log(key, id);
+    // View Records opens the details modal for the selected row
+    if (key === "view") setViewing(records.find((r) => r.id === id) ?? null);
+    // TODO: open the Edit record modal here
+    if (key === "edit") console.log(key, id);
     setMenu(null);
   };
 
@@ -355,22 +363,34 @@ export default function LegalCompliancePage() {
 
   /* ---------- Pagination ---------- */
 
+  // Total pages from the data: 10 rows fill one page, the rest moves to the next page
   const totalPages = Math.max(1, Math.ceil(list.length / PAGE_SIZE));
-  // Stays valid even if rows are deleted from the last page
-  const currentPage = Math.min(page, totalPages);
-  const startIndex = (currentPage - 1) * PAGE_SIZE;
-  // Rows visible on the current page
-  const pageRows = list.slice(startIndex, startIndex + PAGE_SIZE);
 
-  // Page buttons: all pages if 7 or fewer, otherwise shortened with ".."
-  const pages: (number | "..")[] =
-    totalPages <= 7
-      ? Array.from({ length: totalPages }, (_, i) => i + 1)
-      : currentPage <= 4
-        ? [1, 2, 3, 4, 5, "..", totalPages]
-        : currentPage >= totalPages - 3
-          ? [1, "..", ...[4, 3, 2, 1, 0].map((n) => totalPages - n)]
-          : [1, "..", currentPage - 1, currentPage, currentPage + 1, "..", totalPages];
+  // Keep the current page valid when the list gets shorter (search / filter / delete)
+  useEffect(() => {
+    if (page > totalPages) setPage(totalPages);
+  }, [page, totalPages]);
+
+  // Only the 10 rows of the current page
+  const pageRows = list.slice((page - 1) * PAGE_SIZE, page * PAGE_SIZE);
+
+  // Page number buttons: at most 10 at a time, moving with the current page
+  const firstBtn = Math.max(
+    1,
+    Math.min(
+      page - Math.floor(MAX_PAGE_BUTTONS / 2),
+      totalPages - MAX_PAGE_BUTTONS + 1,
+    ),
+  );
+  const lastBtn = Math.min(totalPages, firstBtn + MAX_PAGE_BUTTONS - 1);
+  const pages = Array.from(
+    { length: lastBtn - firstBtn + 1 },
+    (_, i) => firstBtn + i,
+  );
+
+  // "Showing X-Y of Z" numbers
+  const start = list.length ? (page - 1) * PAGE_SIZE + 1 : 0;
+  const end = Math.min(page * PAGE_SIZE, list.length);
 
   return (
     <div className="mx-auto flex w-full max-w-350 flex-col gap-4">
@@ -620,47 +640,40 @@ export default function LegalCompliancePage() {
               {/* Pagination */}
               <div className="mt-4 flex flex-col items-center justify-between gap-3 text-[11px] text-slate-400 sm:flex-row">
                 <span>
-                  Showing {list.length === 0 ? 0 : startIndex + 1}-
-                  {startIndex + pageRows.length} of {list.length} records
+                  Showing {start}-{end} of {list.length} records
                 </span>
                 <div className="flex flex-wrap items-center justify-center gap-1">
                   <button
                     type="button"
-                    onClick={() => setPage(Math.max(1, currentPage - 1))}
+                    onClick={() => setPage((p) => Math.max(1, p - 1))}
+                    disabled={page === 1}
                     aria-label="Previous page"
-                    className="flex h-7 w-7 cursor-pointer items-center justify-center rounded-md border border-[#272D39] hover:bg-white/5"
+                    className="flex h-7 w-7 cursor-pointer items-center justify-center rounded-md border border-[#272D39] hover:bg-white/5 disabled:cursor-not-allowed disabled:opacity-40"
                   >
                     <ChevronLeft className="h-3.5 w-3.5" />
                   </button>
 
-                  {pages.map((p, i) =>
-                    p === ".." ? (
-                      <span key={`gap-${i}`} className="px-1 text-slate-500">
-                        ..
-                      </span>
-                    ) : (
-                      <button
-                        key={p}
-                        type="button"
-                        onClick={() => setPage(p)}
-                        className={`h-7 min-w-7 cursor-pointer rounded-md border px-1.5 text-[11px] ${
-                          p === currentPage
-                            ? "border-transparent bg-linear-to-br from-[#6C63FF] to-[#4DA3FF] font-semibold text-white"
-                            : "border-[#272D39] hover:bg-white/5"
-                        }`}
-                      >
-                        {p}
-                      </button>
-                    ),
-                  )}
+                  {pages.map((p) => (
+                    <button
+                      key={p}
+                      type="button"
+                      onClick={() => setPage(p)}
+                      className={`h-7 min-w-7 cursor-pointer rounded-md border px-1.5 text-[11px] ${
+                        p === page
+                          ? "border-transparent bg-linear-to-br from-[#6C63FF] to-[#4DA3FF] font-semibold text-white"
+                          : "border-[#272D39] hover:bg-white/5"
+                      }`}
+                    >
+                      {p}
+                    </button>
+                  ))}
 
                   <button
                     type="button"
-                    onClick={() =>
-                      setPage(Math.min(totalPages, currentPage + 1))
-                    }
+                    onClick={() => setPage((p) => Math.min(totalPages, p + 1))}
+                    disabled={page === totalPages}
                     aria-label="Next page"
-                    className="flex h-7 w-7 cursor-pointer items-center justify-center rounded-md border border-[#272D39] hover:bg-white/5"
+                    className="flex h-7 w-7 cursor-pointer items-center justify-center rounded-md border border-[#272D39] hover:bg-white/5 disabled:cursor-not-allowed disabled:opacity-40"
                   >
                     <ChevronRight className="h-3.5 w-3.5" />
                   </button>
@@ -695,6 +708,17 @@ export default function LegalCompliancePage() {
           ))}
         </div>
       )}
+
+      {/* View Records modal (opens when viewing has a record) */}
+      <ViewComplianceRecordModal
+        open={viewing !== null}
+        record={viewing ?? undefined}
+        onClose={() => setViewing(null)}
+        onDelete={(rec) => {
+          setRecords((prev) => prev.filter((r) => r.id !== rec.id));
+          setViewing(null);
+        }}
+      />
     </div>
   );
 }

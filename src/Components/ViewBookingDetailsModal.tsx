@@ -3,7 +3,7 @@
 import { useEffect, useState } from "react";
 import { createPortal } from "react-dom";
 import { AnimatePresence, motion } from "framer-motion";
-import { X, CalendarDays } from "lucide-react";
+import { X, CalendarDays, Check } from "lucide-react";
 import type { Booking } from "@/Components/AmenityBookings";
 
 /* ---------- Data (replace with API data later) ---------- */
@@ -235,12 +235,13 @@ function Body({
           </section>
         </div>
 
-        {/* Footer (buttons stay fixed at the bottom) */}
-        <div className="flex shrink-0 items-center justify-end gap-2 border-t border-[#272D39] p-3.5 sm:p-4 lg:p-5">
+        {/* Footer buttons (same size as ViewPaymentDetailsModal):
+            stacked on mobile, side by side from sm screens */}
+        <div className="flex shrink-0 flex-col-reverse items-stretch justify-end gap-2 border-t border-[#272D39] p-3.5 sm:flex-row sm:items-center sm:p-4 lg:px-5">
           <button
             type="button"
             onClick={onClose}
-            className="flex cursor-pointer items-center justify-center rounded-lg border border-[#272D39] px-4 py-2.5 text-xs font-semibold text-white transition hover:bg-white/5 active:scale-95"
+            className="flex cursor-pointer items-center justify-center gap-1.5 rounded-md border border-[#272D39] bg-[#10131A] px-3.5 py-2 text-[11px] font-semibold text-white transition hover:bg-white/5 active:scale-95 sm:py-1.5 sm:text-xs"
           >
             Cancel
           </button>
@@ -249,8 +250,9 @@ function Body({
             // CHANGED: opens the "Approve This Booking?" popup
             onClick={() => setConfirmOpen(true)}
             disabled={closed}
-            className="flex cursor-pointer items-center justify-center rounded-lg bg-linear-to-r from-[#6C63FF] to-[#4DA3FF] px-4 py-2.5 text-xs font-semibold text-white transition hover:opacity-90 active:scale-95 disabled:cursor-not-allowed disabled:opacity-40"
+            className="flex cursor-pointer items-center justify-center gap-1.5 rounded-md bg-linear-to-r from-[#6C63FF] to-[#4DA3FF] px-4 py-2 text-[11px] font-semibold text-white transition hover:opacity-90 active:scale-95 disabled:cursor-not-allowed disabled:opacity-40 sm:py-1.5 sm:text-xs"
           >
+            <Check className="h-3 w-3" />
             Approved
           </button>
         </div>
@@ -286,19 +288,21 @@ function Body({
                 {booking.amount}. The slot will be reserved and the resident notified.
               </p>
 
-              <div className="mt-4 flex items-center justify-end gap-2">
+              {/* Popup buttons (same size as the footer buttons) */}
+              <div className="mt-4 flex flex-col-reverse items-stretch justify-end gap-2 sm:flex-row sm:items-center">
                 <button
                   type="button"
                   onClick={() => setConfirmOpen(false)}
-                  className="flex cursor-pointer items-center justify-center rounded-lg bg-white px-4 py-2.5 text-xs font-semibold text-black transition hover:opacity-90 active:scale-95"
+                  className="flex cursor-pointer items-center justify-center gap-1.5 rounded-md border border-[#272D39] bg-[#10131A] px-3.5 py-2 text-[11px] font-semibold text-white transition hover:bg-white/5 active:scale-95 sm:py-1.5 sm:text-xs"
                 >
                   Go Back
                 </button>
                 <button
                   type="button"
                   onClick={approveBooking}
-                  className="flex cursor-pointer items-center justify-center rounded-lg bg-linear-to-r from-[#6C63FF] to-[#4DA3FF] px-4 py-2.5 text-xs font-semibold text-white transition hover:opacity-90 active:scale-95"
+                  className="flex cursor-pointer items-center justify-center gap-1.5 rounded-md bg-linear-to-r from-[#6C63FF] to-[#4DA3FF] px-4 py-2 text-[11px] font-semibold text-white transition hover:opacity-90 active:scale-95 sm:py-1.5 sm:text-xs"
                 >
+                  <Check className="h-3 w-3" />
                   Approve Booking
                 </button>
               </div>

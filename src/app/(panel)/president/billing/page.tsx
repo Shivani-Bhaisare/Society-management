@@ -32,6 +32,10 @@ import AddGenerateBillModal from "@/Components/AddGenerateBillModal";
 import BillingSettingModal, {
   type ChargeRule,
 } from "@/Components/BillingSettingModal";
+// ADDED: Filter modal
+import FilterMaintenanceModal, {
+  EMPTY_MAINTENANCE_FILTERS,
+} from "@/Components/FilterMaintenanceModal";
 
 /* ---------- Animation (same as residents master) ---------- */
 
@@ -344,6 +348,9 @@ export default function MaintenanceBillingPage() {
   const [generateOpen, setGenerateOpen] = useState(false);
   // Billing Setting popup (manage charge rules) open / close
   const [billingSettingOpen, setBillingSettingOpen] = useState(false);
+  // ADDED: Filter modal open / closed and applied filters
+  const [filterOpen, setFilterOpen] = useState(false);
+  const [filters, setFilters] = useState(EMPTY_MAINTENANCE_FILTERS);
   // Charge rules saved from the Billing Setting drawer
   const [savedRules, setSavedRules] = useState<ChargeRule[] | undefined>();
   // Open action menu (fixed position so the table scroll area never clips it)
@@ -622,8 +629,10 @@ export default function MaintenanceBillingPage() {
             />
           </div>
 
+          {/* ADDED: Filter button opens the Filter modal */}
           <button
             type="button"
+            onClick={() => setFilterOpen(true)}
             className="flex cursor-pointer items-center justify-center gap-2 rounded-lg border border-[#272D39] px-4 py-2 text-xs text-slate-300 hover:bg-white/5"
           >
             <SlidersHorizontal className="h-3.5 w-3.5" /> Filters
@@ -880,6 +889,14 @@ export default function MaintenanceBillingPage() {
         rules={savedRules}
         onClose={() => setBillingSettingOpen(false)}
         onSave={(rules) => setSavedRules(rules)}
+      />
+
+      {/* ADDED: Filter modal (opens when filterOpen = true) */}
+      <FilterMaintenanceModal
+        open={filterOpen}
+        onClose={() => setFilterOpen(false)}
+        initial={filters}
+        onApply={setFilters}
       />
     </div>
   );

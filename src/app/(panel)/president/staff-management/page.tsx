@@ -452,7 +452,7 @@ export default function StaffManagementPage() {
             type="button"
             onClick={() => setFilterOpen(true)}
             aria-expanded={filterOpen}
-            className={`${OUTLINE_BTN} w-full sm:w-auto`}
+            className="flex w-full cursor-pointer items-center justify-center gap-2 rounded-lg border border-[#272D39] px-4 py-2 text-xs text-slate-300 transition-colors hover:bg-white/5 active:scale-95 sm:w-auto"
           >
             <SlidersHorizontal className="h-3.5 w-3.5" /> Filters
           </button>

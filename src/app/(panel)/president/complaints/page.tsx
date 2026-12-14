@@ -17,9 +17,6 @@ import {
   Upload,
   MoreVertical,
   Eye,
-  UserPlus,
-  RefreshCw,
-  XCircle,
   ArrowRight,
   ChevronLeft,
   ChevronRight,
@@ -262,9 +259,6 @@ const outlineBtn =
 // Row action menu items
 const menuItems = [
   { label: "View Details", icon: Eye, danger: false },
-  { label: "Assign Staff", icon: UserPlus, danger: false },
-  { label: "Change Status", icon: RefreshCw, danger: false },
-  { label: "Close Complaint", icon: XCircle, danger: true },
 ];
 
 // Section heading with the blue accent bar on the left (outside the card)
@@ -384,9 +378,9 @@ export default function ComplaintsHelpdeskPage() {
     e.stopPropagation();
     if (menu?.id === id) return setMenu(null);
     const rect = e.currentTarget.getBoundingClientRect();
-    // Menu is ~170px wide and ~160px tall; flip up if there is no room below
+    // Menu is ~170px wide and ~45px tall; flip up if there is no room below
     const top =
-      rect.bottom + 160 > window.innerHeight ? rect.top - 160 : rect.bottom + 6;
+      rect.bottom + 45 > window.innerHeight ? rect.top - 45 : rect.bottom + 6;
     setMenu({ id, top, left: rect.right - 170 });
   };
 

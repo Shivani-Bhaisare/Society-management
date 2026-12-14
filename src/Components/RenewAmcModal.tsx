@@ -456,18 +456,20 @@ function Body({
           <div className="h-4 sm:h-5" />
         </div>
 
-        {/* Footer: Cancel (outline) and Save Contract (white pill) */}
-        <div className="flex shrink-0 items-center justify-end gap-2 border-t border-[#272D39] p-3.5 sm:p-4 lg:p-5">
+        {/* Footer (same style as AddTowerModal footer, buttons stay fixed at the bottom) */}
+        <div className="flex shrink-0 flex-col-reverse items-stretch justify-end gap-2 border-t border-[#272D39] p-3.5 sm:flex-row sm:items-center sm:p-4 lg:p-5">
+          {/* Cancel = outline button (same as Cancel in AddTowerModal) */}
           <button
             type="button"
             onClick={onClose}
-            className="cursor-pointer rounded-full border border-[#272D39] px-3 py-1 text-[10px] font-semibold text-slate-300 transition hover:bg-white/5 hover:text-white sm:text-[11px]"
+            className="cursor-pointer rounded-md border border-[#272D39] px-3.5 py-2 text-[11px] font-semibold text-white hover:bg-white/5 sm:py-1.5 sm:text-xs"
           >
             Cancel
           </button>
+          {/* Save Contract = gradient button (same as Save in AddTowerModal) */}
           <button
             type="submit"
-            className="cursor-pointer rounded-full border border-white bg-white px-3 py-1 text-[10px] font-semibold text-black transition hover:opacity-90 sm:text-[11px]"
+            className="flex cursor-pointer items-center justify-center gap-1.5 rounded-md bg-linear-to-r from-[#6C63FF] to-[#4DA3FF] px-4 py-2 text-[11px] font-semibold text-white hover:opacity-90 sm:py-1.5 sm:text-xs"
           >
             Save Contract
           </button>

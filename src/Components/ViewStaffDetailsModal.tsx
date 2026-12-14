@@ -287,19 +287,21 @@ function Body({
           <div className="h-4 sm:h-5" />
         </div>
 
-        {/* Footer: buttons share the width on phones, sit on the right on larger screens */}
+        {/* Footer buttons (button size same as ViewPaymentDetailsModal):
+            Close (outline) + Edit Staff (gradient), with a top border line.
+            Fixed at the bottom */}
         <div className="flex shrink-0 items-center justify-end gap-2 border-t border-[#272D39] p-3.5 sm:p-4 lg:px-5">
           <button
             type="button"
             onClick={onClose}
-            className="flex-1 cursor-pointer rounded-full bg-white px-5 py-1.5 text-[11px] font-semibold text-black transition hover:opacity-90 sm:flex-none"
+            className="flex flex-1 cursor-pointer items-center justify-center gap-1.5 rounded-md border border-[#272D39] bg-[#10131A] px-3.5 py-2 text-[11px] font-semibold text-white transition hover:bg-white/5 active:scale-95 sm:flex-none sm:py-1.5 sm:text-xs"
           >
             Close
           </button>
           <button
             type="button"
             onClick={() => onEdit?.(staff)}
-            className="flex flex-1 cursor-pointer items-center justify-center gap-1.5 rounded-full bg-linear-to-r from-[#6C63FF] to-[#A29CFF] px-5 py-1.5 text-[11px] font-semibold text-white transition hover:opacity-90 sm:flex-none"
+            className="flex flex-1 cursor-pointer items-center justify-center gap-1.5 rounded-md bg-linear-to-r from-[#6C63FF] to-[#4DA3FF] px-4 py-2 text-[11px] font-semibold text-white transition hover:opacity-90 active:scale-95 sm:flex-none sm:py-1.5 sm:text-xs"
           >
             <Pencil className="h-3 w-3" /> Edit Staff
           </button>

@@ -237,14 +237,15 @@ function Body({ onClose, amc }: { onClose: () => void; amc: AmcDetails }) {
               </span>
             </span>
 
-            {/* Download button (only when a file link is available) */}
+            {/* Download button (only when a file link is available).
+                Button size same as ViewPaymentDetailsModal */}
             {amc.document?.url && (
               <a
                 href={amc.document.url}
                 download={amc.document.name}
                 target="_blank"
                 rel="noreferrer"
-                className="flex shrink-0 cursor-pointer items-center gap-1 rounded-full bg-white px-3 py-1 text-[10px] font-semibold text-black transition hover:opacity-90 sm:text-[11px]"
+                className="flex shrink-0 cursor-pointer items-center justify-center gap-1.5 rounded-md bg-white px-4 py-2 text-[11px] font-semibold text-black transition hover:opacity-90 sm:py-1.5 sm:text-xs"
               >
                 <Download className="h-3 w-3" /> Download
               </a>

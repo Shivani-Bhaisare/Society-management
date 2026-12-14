@@ -313,7 +313,7 @@ export default function AmenityBookings({
               type="button"
               onClick={() => setShowFilters(true)}
               aria-expanded={showFilters}
-              className="flex w-full cursor-pointer items-center justify-center gap-2 rounded-lg border border-[#272D39] px-4 py-2.5 text-xs text-slate-300 transition-colors hover:bg-white/5 active:scale-95"
+              className="flex w-full cursor-pointer items-center justify-center gap-2 rounded-lg border border-[#272D39] px-4 py-2 text-xs text-slate-300 transition-colors hover:bg-white/5 active:scale-95"
             >
               <ListFilter className="h-3.5 w-3.5" /> Filters
             </button>
@@ -322,7 +322,7 @@ export default function AmenityBookings({
           <button
             type="button"
             onClick={() => setCreating(true)}
-            className="flex cursor-pointer items-center justify-center gap-2 rounded-lg border border-[#272D39] px-4 py-2.5 text-xs text-slate-300 transition-colors hover:bg-white/5 active:scale-95"
+            className="flex cursor-pointer items-center justify-center gap-2 rounded-lg border border-[#272D39] px-4 py-2 text-xs text-slate-300 transition-colors hover:bg-white/5 active:scale-95"
           >
             <Plus className="h-3.5 w-3.5" /> New Reservation
           </button>

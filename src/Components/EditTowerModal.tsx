@@ -317,18 +317,20 @@ function Body({
           <div className="h-3" />
         </div>
 
-        {/* Footer (buttons stay fixed at the bottom) */}
-        <div className="flex shrink-0 flex-wrap items-center justify-end gap-2 border-t border-[#272D39] p-3.5 sm:p-4">
+        {/* Footer (same style as AddTowerModal footer, buttons stay fixed at the bottom) */}
+        <div className="flex shrink-0 flex-col-reverse items-stretch justify-end gap-2 border-t border-[#272D39] p-3.5 sm:flex-row sm:items-center sm:p-4 lg:p-5">
+          {/* Cancel = outline button (same as Cancel in AddTowerModal) */}
           <button
             type="button"
             onClick={onClose}
-            className="cursor-pointer rounded-md bg-white px-4 py-1.5 text-[11px] font-semibold text-black transition hover:opacity-90 max-sm:flex-1"
+            className="cursor-pointer rounded-md border border-[#272D39] px-3.5 py-2 text-[11px] font-semibold text-white hover:bg-white/5 sm:py-1.5 sm:text-xs"
           >
             Cancel
           </button>
+          {/* Save Change = gradient button (same as Save in AddTowerModal) */}
           <button
             type="submit"
-            className="flex cursor-pointer items-center justify-center gap-1.5 rounded-md bg-linear-to-r from-[#6C63FF] to-[#4DA3FF] px-4 py-1.5 text-[11px] font-semibold text-white hover:opacity-90 max-sm:flex-1"
+            className="flex cursor-pointer items-center justify-center gap-1.5 rounded-md bg-linear-to-r from-[#6C63FF] to-[#4DA3FF] px-4 py-2 text-[11px] font-semibold text-white hover:opacity-90 sm:py-1.5 sm:text-xs"
           >
             Save Change
           </button>

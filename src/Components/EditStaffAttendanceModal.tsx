@@ -286,22 +286,21 @@ function Body({
             <div className="h-3 sm:h-4" />
           </div>
 
-          {/* Footer buttons (same style as the View Details modal):
-              Cancel (outline) + Save Changes (gradient), with a top border line */}
-          <div className="flex shrink-0 items-center justify-end gap-2 border-t border-[#272D39] p-3.5 sm:p-4 lg:px-5">
+          {/* Footer buttons (same size as ViewPaymentDetailsModal):
+              stacked on mobile, side by side from sm screens */}
+          <div className="flex shrink-0 flex-col-reverse items-stretch justify-end gap-2 border-t border-[#272D39] p-3.5 sm:flex-row sm:items-center sm:p-4 lg:px-5">
             <button
               type="button"
               onClick={onClose}
-              className="flex flex-1 cursor-pointer items-center justify-center gap-1.5 rounded-lg border border-[#272D39] bg-[#10131A] px-4 py-2 text-[11px] font-semibold text-white transition hover:bg-white/5 active:scale-95 sm:flex-none sm:text-xs"
+              className="flex cursor-pointer items-center justify-center gap-1.5 rounded-md border border-[#272D39] bg-[#10131A] px-3.5 py-2 text-[11px] font-semibold text-white transition hover:bg-white/5 active:scale-95 sm:py-1.5 sm:text-xs"
             >
-              <X className="h-3.5 w-3.5" />
               Cancel
             </button>
             <button
               type="submit"
-              className="flex flex-1 cursor-pointer items-center justify-center gap-1.5 rounded-lg bg-linear-to-r from-[#6C63FF] to-[#4DA3FF] px-4 py-2 text-[11px] font-semibold text-white transition hover:opacity-90 active:scale-95 sm:flex-none sm:text-xs"
+              className="flex cursor-pointer items-center justify-center gap-1.5 rounded-md bg-linear-to-r from-[#6C63FF] to-[#4DA3FF] px-4 py-2 text-[11px] font-semibold text-white transition hover:opacity-90 active:scale-95 sm:py-1.5 sm:text-xs"
             >
-              <Save className="h-3.5 w-3.5" />
+              <Save className="h-3 w-3" />
               Save Changes
             </button>
           </div>

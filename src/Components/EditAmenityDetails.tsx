@@ -3,7 +3,7 @@
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import { AnimatePresence, motion } from "framer-motion";
-import { X, ChevronDown, Upload, type LucideIcon } from "lucide-react";
+import { X, ChevronDown, Upload, Save, type LucideIcon } from "lucide-react";
 
 /* ---------- Types ---------- */
 
@@ -381,19 +381,21 @@ function Body({
           <div className="h-3" />
         </div>
 
-        {/* Footer buttons */}
-        <div className="flex shrink-0 items-center justify-end gap-2 border-t border-[#272D39] p-3.5 sm:p-4 lg:p-5">
+        {/* Footer buttons (button size same as ViewPaymentDetailsModal):
+            Cancel (outline) + Save Changes (gradient), with a top border line */}
+        <div className="flex shrink-0 items-center justify-end gap-2 border-t border-[#272D39] p-3.5 sm:p-4 lg:px-5">
           <button
             type="button"
             onClick={onClose}
-            className="flex cursor-pointer items-center justify-center rounded-lg bg-white px-4 py-2.5 text-xs font-semibold text-black transition hover:opacity-90 active:scale-95"
+            className="flex flex-1 cursor-pointer items-center justify-center gap-1.5 rounded-md border border-[#272D39] bg-[#10131A] px-3.5 py-2 text-[11px] font-semibold text-white transition hover:bg-white/5 active:scale-95 sm:flex-none sm:py-1.5 sm:text-xs"
           >
             Cancel
           </button>
           <button
             type="submit"
-            className="flex cursor-pointer items-center justify-center rounded-lg bg-linear-to-r from-[#6C63FF] to-[#4DA3FF] px-4 py-2.5 text-xs font-semibold text-white transition hover:opacity-90 active:scale-95"
+            className="flex flex-1 cursor-pointer items-center justify-center gap-1.5 rounded-md bg-linear-to-r from-[#6C63FF] to-[#4DA3FF] px-4 py-2 text-[11px] font-semibold text-white transition hover:opacity-90 active:scale-95 sm:flex-none sm:py-1.5 sm:text-xs"
           >
+            <Save className="h-3 w-3" />
             Save Changes
           </button>
         </div>

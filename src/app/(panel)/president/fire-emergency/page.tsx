@@ -14,9 +14,7 @@ import {
   Plus,
   MoreVertical,
   Eye,
-  UserPlus,
   ClipboardCheck,
-  TriangleAlert,
   ArrowRight,
   ChevronLeft,
   ChevronRight,
@@ -353,13 +351,9 @@ const primaryBtn =
 const menus = {
   incident: [
     { label: "View Details", icon: Eye, danger: false },
-    { label: "Assign Team", icon: UserPlus, danger: false },
-    { label: "Mark Resolved", icon: CheckCircle2, danger: false },
   ],
   equipment: [
     { label: "Log Inspection", icon: ClipboardCheck, danger: false },
-    { label: "View Details", icon: Eye, danger: false },
-    { label: "Report Issue", icon: TriangleAlert, danger: true },
   ],
 };
 
@@ -605,9 +599,9 @@ export default function FireEmergencyPage() {
     e.stopPropagation();
     if (menu?.key === key) return setMenu(null);
     const rect = e.currentTarget.getBoundingClientRect();
-    // Menu is ~170px wide and ~160px tall; flip up if there is no room below
+    // Menu is ~170px wide and ~45px tall; flip up if there is no room below
     const top =
-      rect.bottom + 160 > window.innerHeight ? rect.top - 160 : rect.bottom + 6;
+      rect.bottom + 45 > window.innerHeight ? rect.top - 45 : rect.bottom + 6;
     setMenu({ key, kind, top, left: rect.right - 170 });
   };
 
