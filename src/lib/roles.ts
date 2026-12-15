@@ -75,7 +75,7 @@ export const roleMenus: Record<Role, NavLink[]> = {
       icon: Building2,
       children: [
         { href: "/president/society-master", label: "Society Master" },
-        { href: "/president/residents-master", label: "Residents" },
+        { href: "/president/residents", label: "Residents" },
         { href: "/president/committee", label: "Committee" },
       ],
     },

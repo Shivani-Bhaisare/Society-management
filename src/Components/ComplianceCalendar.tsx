@@ -177,7 +177,8 @@ export default function ComplianceCalendar({
           </button>
         </div>
 
-        <div className="grid grid-cols-4 gap-1 sm:flex">
+        {/* View switcher with full border */}
+        <div className="grid grid-cols-4 gap-1 rounded-full border border-[#272D39] bg-[#10131A] p-1 sm:flex">
           {(["Month", "Week", "Day", "List"] as View[]).map((v) => (
             <button
               key={v}

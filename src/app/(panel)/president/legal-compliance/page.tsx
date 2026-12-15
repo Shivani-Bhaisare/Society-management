@@ -1,10 +1,10 @@
+// File: src/app/(panel)/president/legal-compliance/page.tsx
 "use client";
 
 import { useEffect, useMemo, useState, type ReactNode } from "react";
 import { motion, type Variants } from "framer-motion";
 import {
   AlertTriangle,
-  ChevronDown,
   ChevronLeft,
   ChevronRight,
   Clock,
@@ -31,6 +31,13 @@ import AddComplianceRecordModal from "@/Components/AddComplianceRecordModal";
 import ComplianceCalendar from "@/Components/ComplianceCalendar";
 // ADDED: Upcoming Renewals & Deadlines tab
 import UpcomingRenewals from "@/Components/UpcomingRenewals";
+// ADDED: Legal Cases & Notices tab
+import ComplianceLegalCasesNotices from "@/Components/ComplianceLegalCasesNotices";
+// ADDED: Filter modal (Legal Compliance design)
+import FilterLegalComplianceModal, {
+  type LegalComplianceFilterValues,
+  EMPTY_LEGAL_COMPLIANCE_FILTERS,
+} from "@/Components/FilterLegalComplianceModal";
 
 /* ---------- Animation (same as parking management) ---------- */
 
@@ -117,19 +124,33 @@ const tabs = [
   "Upcoming Renewals & Deadlines",
 ];
 
-// Status filter options
-const statusOptions = [
-  "All Status",
+// 10 records per page, the 11th goes to the next page
+const PAGE_SIZE = 10;
+// At most 10 page number buttons at a time
+const MAX_PAGE_BUTTONS = 10;
+
+/* ---------- ADDED: Filter helpers ---------- */
+
+const MONTHS = [
+  "Jan", "Feb", "Mar", "Apr", "May", "Jun",
+  "Jul", "Aug", "Sep", "Oct", "Nov", "Dec",
+];
+
+// "23-Oct-2026" -> "2026-10-23" (same format as the filter date inputs, so strings can be compared)
+const toIsoDate = (text: string) => {
+  const [d, m, y] = text.split("-");
+  const idx = MONTHS.indexOf(m);
+  if (!d || idx < 0 || !y) return "";
+  return `${y}-${String(idx + 1).padStart(2, "0")}-${d.padStart(2, "0")}`;
+};
+
+// Status options shown in the Filter modal (same as the table statuses)
+const FILTER_STATUSES: RecordStatus[] = [
   "Compliant",
   "Due Soon",
   "Under Review",
   "Overdue",
 ];
-
-// 10 records per page, the 11th goes to the next page
-const PAGE_SIZE = 10;
-// At most 10 page number buttons at a time
-const MAX_PAGE_BUTTONS = 10;
 
 // Compliance record rows
 const initialRecords: ComplianceRecord[] = [
@@ -277,8 +298,6 @@ export default function LegalCompliancePage() {
   const [page, setPage] = useState(1);
   // Active tab above the table
   const [tab, setTab] = useState(tabs[0]);
-  // Selected status filter
-  const [statusFilter, setStatusFilter] = useState(statusOptions[0]);
   // Record rows (kept in state so Delete can update the table)
   const [records, setRecords] = useState<ComplianceRecord[]>(initialRecords);
   // Record shown in the View Records modal (null = modal closed)
@@ -287,6 +306,11 @@ export default function LegalCompliancePage() {
   const [editing, setEditing] = useState<ComplianceRecord | null>(null);
   // ADDED: controls whether the Add Record modal is open
   const [recordOpen, setRecordOpen] = useState(false);
+  // ADDED: controls whether the Filter modal is open + the applied filters
+  const [filterOpen, setFilterOpen] = useState(false);
+  const [filters, setFilters] = useState<LegalComplianceFilterValues>(
+    EMPTY_LEGAL_COMPLIANCE_FILTERS,
+  );
   // Open action menu (fixed position so the table scroll area never clips it)
   const [menu, setMenu] = useState<{
     id: number;
@@ -294,20 +318,25 @@ export default function LegalCompliancePage() {
     left: number;
   } | null>(null);
 
-  // Search by record, reference number, category, document or person + status
+  // Search by record, reference number, category, document or person
+  // CHANGED: also applies the Filter modal values (category, status, person, due date range)
   const list = useMemo(() => {
     const q = query.trim().toLowerCase();
     return records.filter((r) => {
-      const statusOk =
-        statusFilter === "All Status" || r.status === statusFilter;
-      const searchOk =
-        !q ||
-        [r.name, r.code, r.category, r.document, r.responsible].some((v) =>
-          v.toLowerCase().includes(q),
-        );
-      return statusOk && searchOk;
+      const due = toIsoDate(r.dueDate);
+      return (
+        (!q ||
+          [r.name, r.code, r.category, r.document, r.responsible].some((v) =>
+            v.toLowerCase().includes(q),
+          )) &&
+        (!filters.category || r.category === filters.category) &&
+        (!filters.status || r.status === filters.status) &&
+        (!filters.responsible || r.responsible === filters.responsible) &&
+        (!filters.fromDate || due >= filters.fromDate) &&
+        (!filters.toDate || due <= filters.toDate)
+      );
     });
-  }, [query, statusFilter, records]);
+  }, [query, records, filters]);
 
   // Close the action menu on outside click, scroll or resize
   useEffect(() => {
@@ -413,7 +442,7 @@ export default function LegalCompliancePage() {
   // Total pages from the data: 10 rows fill one page, the rest moves to the next page
   const totalPages = Math.max(1, Math.ceil(list.length / PAGE_SIZE));
 
-  // Keep the current page valid when the list gets shorter (search / filter / delete)
+  // Keep the current page valid when the list gets shorter (search / delete)
   useEffect(() => {
     if (page > totalPages) setPage(totalPages);
   }, [page, totalPages]);
@@ -539,11 +568,14 @@ export default function LegalCompliancePage() {
           }
         />
 
-        {/* CHANGED: Calendar and Upcoming Renewals tabs show their own components */}
+        {/* CHANGED: Calendar, Upcoming Renewals and Legal Cases tabs show their own components */}
         {tab === "Compliance Calendar" ? (
           <ComplianceCalendar />
         ) : tab === "Upcoming Renewals & Deadlines" ? (
           <UpcomingRenewals />
+        ) : tab === "Legal Cases & Notices" ? (
+          // ADDED: Legal Cases & Notices tab component
+          <ComplianceLegalCasesNotices />
         ) : tab !== "Compliance Register" ? (
           // Placeholder for the other tabs (add their content here later)
           <div className={`${CARD} p-4`}>
@@ -553,8 +585,8 @@ export default function LegalCompliancePage() {
           </div>
         ) : (
           <>
-            {/* Search + status + filters */}
-            <div className="grid grid-cols-1 gap-2 rounded-xl border border-[#272D39] bg-[#10131A] p-3 md:grid-cols-[1fr_auto_auto]">
+            {/* Search + filters */}
+            <div className="grid grid-cols-1 gap-2 rounded-xl border border-[#272D39] bg-[#10131A] p-3 md:grid-cols-[1fr_auto]">
               <div className="relative">
                 <Search className="pointer-events-none absolute left-3 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-slate-500" />
                 <input
@@ -568,28 +600,9 @@ export default function LegalCompliancePage() {
                 />
               </div>
 
-              <div className="relative">
-                <select
-                  value={statusFilter}
-                  onChange={(e) => {
-                    setStatusFilter(e.target.value);
-                    setPage(1);
-                  }}
-                  aria-label="Filter by status"
-                  className="w-full cursor-pointer appearance-none rounded-lg border border-[#272D39] bg-[#10131A] py-2 pl-3 pr-8 text-xs text-slate-300 outline-none hover:bg-white/5 focus:border-[#A29CFF]/60"
-                >
-                  {statusOptions.map((o) => (
-                    <option key={o} value={o} className="bg-[#10131A]">
-                      {o}
-                    </option>
-                  ))}
-                </select>
-                <ChevronDown className="pointer-events-none absolute right-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-slate-500" />
-              </div>
-
               <button
                 type="button"
-                onClick={() => console.log("open filters")} // TODO: open Filter modal here
+                onClick={() => setFilterOpen(true)} // CHANGED: opens the Filter modal
                 className="flex cursor-pointer items-center justify-center gap-2 rounded-lg border border-[#272D39] px-4 py-2 text-xs text-slate-300 hover:bg-white/5"
               >
                 <SlidersHorizontal className="h-3.5 w-3.5" /> Filters
@@ -783,6 +796,19 @@ export default function LegalCompliancePage() {
         record={editing}
         onClose={() => setEditing(null)}
         onSave={onSaveRecord}
+      />
+
+      {/* ADDED: Filter modal (opens when filterOpen is true) */}
+      <FilterLegalComplianceModal
+        open={filterOpen}
+        onClose={() => setFilterOpen(false)}
+        initial={filters}
+        statuses={FILTER_STATUSES}
+        onApply={(f) => {
+          setFilters(f);
+          // Go back to the first page after filtering
+          setPage(1);
+        }}
       />
 
       {/* ADDED: Add Record modal (opens when recordOpen is true) */}

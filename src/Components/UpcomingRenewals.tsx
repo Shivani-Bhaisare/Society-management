@@ -2,6 +2,10 @@
 
 import { useState } from "react";
 import { motion, type Variants } from "framer-motion";
+// ADDED: View modal opened by the "View record" link
+import ViewRenewalDeadlineModal, {
+  type ViewRenewalDeadlineData,
+} from "@/Components/ViewRenewalDeadlineModal";
 
 /* ---------- Types ---------- */
 
@@ -20,6 +24,10 @@ export type Renewal = {
   detail: string; // category + date line
   status: RenewalStatus;
   note: string; // e.g. "27 days overdue"
+  // ADDED: optional extra details shown in the View modal
+  responsible?: string;
+  lastUpdate?: string;
+  documents?: string[]; // linked document names (empty = "Document missing")
 };
 
 /* ---------- Data (replace with API data later) ---------- */
@@ -63,19 +71,44 @@ const BADGE: Record<RenewalStatus, string> = {
   "Not Applicable": "bg-white text-slate-700",
 };
 
+/* ---------- ADDED: Renewal card -> View modal data ---------- */
+
+const toViewData = (r: Renewal): ViewRenewalDeadlineData => {
+  // "RWA Documents 12 - Nov - 2026" -> category "RWA Documents", date "12 - Nov - 2026"
+  const category = r.detail.split(/\s*·\s*|\s+(?:-\s+)?\d/)[0];
+  const date = r.detail.replace(category, "").replace(/^[\s·-]+/, "");
+  return {
+    title: r.title,
+    category,
+    referenceNo: r.detail,
+    status: r.status,
+    dueDate: date,
+    responsible: r.responsible ?? "-",
+    lastUpdate: r.lastUpdate ?? "-",
+    // Empty list => red "Document missing" box inside the modal
+    documents: (r.documents ?? []).map((name) => ({ name })),
+  };
+};
+
 /* ---------- Upcoming renewals tab ---------- */
 
 export default function UpcomingRenewals({
   renewals = INITIAL_RENEWALS,
   onViewRecord,
   onRangeChange,
+  onEdit,
+  onDelete,
 }: {
   renewals?: Renewal[];
   onViewRecord?: (renewal: Renewal) => void; // "View record" link
   onRangeChange?: (range: Range) => void; // Month / 30 / 60 / 90 days switcher
+  onEdit?: (renewal: Renewal) => void; // "Edit Records" button of the View modal
+  onDelete?: (renewal: Renewal) => void; // "Delete" button of the View modal
 }) {
   // Selected time range of the switcher
   const [range, setRange] = useState<Range>("Month");
+  // ADDED: renewal shown in the View modal (null = modal closed)
+  const [viewing, setViewing] = useState<Renewal | null>(null);
 
   // Change the range (filter the data here or in the parent / API later)
   const changeRange = (r: Range) => {
@@ -161,7 +194,11 @@ export default function UpcomingRenewals({
                   {r.note} ·{" "}
                   <button
                     type="button"
-                    onClick={() => onViewRecord?.(r)}
+                    // CHANGED: also opens the View modal (parent callback still works)
+                    onClick={() => {
+                      setViewing(r);
+                      onViewRecord?.(r);
+                    }}
                     className="cursor-pointer hover:underline"
                   >
                     View record
@@ -172,6 +209,19 @@ export default function UpcomingRenewals({
           </div>
         )}
       </motion.div>
+
+      {/* ADDED: View modal (opens when `viewing` has a renewal) */}
+      <ViewRenewalDeadlineModal
+        open={viewing !== null}
+        data={viewing ? toViewData(viewing) : null}
+        onClose={() => setViewing(null)}
+        onEdit={() => {
+          if (viewing) onEdit?.(viewing);
+        }}
+        onDelete={() => {
+          if (viewing) onDelete?.(viewing);
+        }}
+      />
     </>
   );
 }

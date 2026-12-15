@@ -33,6 +33,11 @@ import AddGenerateInvoiceModal, {
 } from "@/Components/AddGenerateInvoiceModal";
 // ADDED: view invoice details popup
 import ViewInvoiceDetailsModal from "@/Components/ViewInvoiceDetailsModal";
+// ADDED: filter popup (Billing Period, Invoice Status, Due Date, Amount Range)
+import FilterMaintenanceModal, {
+  EMPTY_MAINTENANCE_FILTERS,
+  type MaintenanceFilterValues,
+} from "@/Components/FilterMaintenanceModal";
 
 /* ---------- Animation (same as finance overview) ---------- */
 
@@ -218,6 +223,12 @@ export default function MaintenanceBillingPage() {
   const [open, setOpen] = useState(false);
   // ADDED: invoice shown in the View Details popup (null = popup closed)
   const [viewing, setViewing] = useState<Invoice | null>(null);
+  // ADDED: filter popup open / close (true = popup is visible)
+  const [filterOpen, setFilterOpen] = useState(false);
+  // ADDED: currently applied filters (used to pre-fill the filter popup)
+  const [filters, setFilters] = useState<MaintenanceFilterValues>(
+    EMPTY_MAINTENANCE_FILTERS,
+  );
   // Open action menu (fixed position so the table scroll area never clips it)
   const [menu, setMenu] = useState<{
     id: number;
@@ -427,8 +438,10 @@ export default function MaintenanceBillingPage() {
           />
         </div>
 
+        {/* CHANGED: Filters button now opens the filter popup */}
         <button
           type="button"
+          onClick={() => setFilterOpen(true)}
           className="flex shrink-0 cursor-pointer items-center justify-center gap-2 rounded-lg border border-[#272D39] px-4 py-2 text-xs text-slate-300 hover:bg-white/5"
         >
           <SlidersHorizontal className="h-3.5 w-3.5" />
@@ -675,6 +688,14 @@ export default function MaintenanceBillingPage() {
       <ViewInvoiceDetailsModal
         invoice={viewing}
         onClose={() => setViewing(null)}
+      />
+
+      {/* ADDED: Filter popup (opens when filterOpen = true) */}
+      <FilterMaintenanceModal
+        open={filterOpen}
+        onClose={() => setFilterOpen(false)}
+        initial={filters}
+        onApply={setFilters}
       />
     </div>
   );

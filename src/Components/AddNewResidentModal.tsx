@@ -1,8 +1,9 @@
 // File: Components/AddNewResidentModal.tsx
 'use client'
 
-import { useEffect, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import type {
+  ChangeEvent,
   ElementType,
   FormEvent,
   InputHTMLAttributes,
@@ -12,46 +13,91 @@ import type {
 import { createPortal } from 'react-dom'
 import { AnimatePresence, motion } from 'framer-motion'
 import {
-  X, ChevronDown, ChevronRight, UserPlus, User, Users, CalendarDays, Phone, Mail,
-  Briefcase, UploadCloud, Trash2, ClipboardList,
+  X, User, Users, Mail, Phone, Briefcase, Building2, Layers, Home,
+  CalendarDays, Car, ParkingCircle, ChevronDown, Trash2, UserPlus,
+  ClipboardList, MapPin, Contact, Pencil, Save,
 } from 'lucide-react'
 
 /* ---------- Config ---------- */
 
 // TODO: fetch these from the API later
 const GENDERS = ['Male', 'Female', 'Other']
+const RESIDENT_TYPES = ['Owner', 'Tenant', 'Co-Owner', 'Family Member']
+const TOWERS = ['Tower A', 'Tower B', 'Tower C', 'Tower D', 'Tower E', 'Tower F']
+const FLOORS = Array.from({ length: 15 }, (_, i) => String(i + 1))
 
+// Generate flats for a tower + floor: A-101, A-102 ... (load from API later)
+const unitsFor = (tower: string, floor: string) => {
+  const t = tower.replace('Tower ', '')
+  return [1, 2, 3, 4].map((n) => `${t}-${floor}0${n}`)
+}
+
+// One vehicle (a resident can have more than one)
+export type VehicleForm = {
+  registration: string
+  model: string
+  parkingSlot: string
+}
+
+// Data sent to the parent when the form is submitted
 export type NewResidentPayload = {
   id: number
   name: string
   gender: string
-  dob: string // "YYYY-MM-DD"
   mobile: string
   email: string
   occupation: string
-  photo: File | null
-  draft: boolean // true when saved with "Save as Draft"
+  tower: string
+  floor: string
+  unit: string
+  moveIn: string // "YYYY-MM-DD"
+  possession: string // "YYYY-MM-DD"
+  type: string
+  household: string
+  emergencyName: string
+  emergencyPhone: string
+  vehicles: VehicleForm[]
 }
+
+// All single-value fields of the form (every field is a string)
+type Vals = Omit<NewResidentPayload, 'id' | 'vehicles'>
+
+const INITIAL: Vals = {
+  name: '', gender: '', mobile: '', email: '', occupation: '',
+  tower: '', floor: '', unit: '', moveIn: '', possession: '',
+  type: '', household: '', emergencyName: '', emergencyPhone: '',
+}
+
+const EMPTY_VEHICLE: VehicleForm = { registration: '', model: '', parkingSlot: '' }
+
+// ADDED: resident data -> form values (used to pre-fill the form in edit mode)
+const toVals = (r: NewResidentPayload): Vals => ({
+  name: r.name, gender: r.gender, mobile: r.mobile, email: r.email, occupation: r.occupation,
+  tower: r.tower, floor: r.floor, unit: r.unit, moveIn: r.moveIn, possession: r.possession,
+  type: r.type, household: r.household, emergencyName: r.emergencyName, emergencyPhone: r.emergencyPhone,
+})
+
+// ADDED: keeps the current value in a list even if it is not one of the default options
+const withCurrent = (list: string[], value: string) =>
+  value && !list.includes(value) ? [...list, value] : list
 
 // Hide the scrollbar (content still scrolls)
 const noScrollbar =
   '[scrollbar-width:none] [-ms-overflow-style:none] [&::-webkit-scrollbar]:hidden'
 
-// Today as "YYYY-MM-DD" (a date of birth cannot be in the future)
-const toISO = (d: Date) => d.toISOString().split('T')[0]
-
 // Keep only digits
 const digits = (v: string) => v.replace(/\D/g, '')
 
-/* ---------- Styles (same as AddStaffModal) ---------- */
+/* ---------- Styles (same as AddResidentModal) ---------- */
 /* bg: #10131A | input bg: #0B0E14 | border: #272D39 | accent: #6C63FF / #A29CFF */
 
+// Input style (red border when the field has an error)
 const inputCls = (icon = false, error = false) =>
   `w-full rounded-md border bg-[#0B0E14] py-2 text-[11px] text-white outline-none transition-colors placeholder:text-slate-500 focus:border-[#6C63FF] ${
     error ? 'border-red-500/60' : 'border-[#272D39]'
   } ${icon ? 'pl-8 pr-2.5' : 'px-2.5'}`
 
-// Label + input wrapper
+// Label + input + error message
 function Field({
   label, error, className = '', children,
 }: {
@@ -81,31 +127,6 @@ function IconInput({
   )
 }
 
-// Select with a small icon on the left and a chevron on the right (first option is blank)
-function IconSelect({
-  icon: Icon, options, error, ...props
-}: {
-  icon: ElementType
-  options: string[]
-  error?: boolean
-} & SelectHTMLAttributes<HTMLSelectElement>) {
-  return (
-    <div className="relative">
-      <Icon className="pointer-events-none absolute left-2.5 top-1/2 h-3 w-3 -translate-y-1/2 text-slate-500" />
-      <select
-        {...props}
-        className={`${inputCls(true, error)} cursor-pointer appearance-none pr-7`}
-      >
-        <option value="" className="bg-[#10131A] text-slate-400" />
-        {options.map((o) => (
-          <option key={o} value={o} className="bg-[#10131A] text-white">{o}</option>
-        ))}
-      </select>
-      <ChevronDown className="pointer-events-none absolute right-2.5 top-1/2 h-3 w-3 -translate-y-1/2 text-slate-400" />
-    </div>
-  )
-}
-
 // Date input with a calendar icon on the left
 function DateInput({
   error, value, ...props
@@ -123,20 +144,45 @@ function DateInput({
   )
 }
 
-// Section heading with a small icon
-function SectionHead({
-  icon: Icon, title, sub,
+// Select with a small icon on the left and a chevron on the right (first option is blank)
+function IconSelect({
+  icon: Icon, options, error, ...props
 }: {
   icon: ElementType
-  title: string
-  sub: string
-}) {
+  options: string[]
+  error?: boolean
+} & SelectHTMLAttributes<HTMLSelectElement>) {
   return (
-    <div className="mb-3 flex items-center gap-2.5">
+    <div className="relative">
+      <Icon className="pointer-events-none absolute left-2.5 top-1/2 h-3 w-3 -translate-y-1/2 text-slate-500" />
+      <select
+        {...props}
+        className={`${inputCls(true, error)} cursor-pointer appearance-none pr-7 disabled:cursor-not-allowed disabled:opacity-60`}
+      >
+        <option value="" className="bg-[#10131A] text-slate-400" />
+        {options.map((o) => (
+          <option key={o} value={o} className="bg-[#10131A] text-white">{o}</option>
+        ))}
+      </select>
+      <ChevronDown className="pointer-events-none absolute right-2.5 top-1/2 h-3 w-3 -translate-y-1/2 text-slate-400" />
+    </div>
+  )
+}
+
+// Section heading with a small icon (sections after the first get a divider line)
+function SectionHead({
+  icon: Icon, title, sub, first = false,
+}: { icon: ElementType; title: string; sub: string; first?: boolean }) {
+  return (
+    <div
+      className={`mb-3 flex items-center gap-2.5 ${
+        first ? '' : 'mt-5 border-t border-[#272D39] pt-4'
+      }`}
+    >
       <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-lg bg-[#6C63FF]/20 text-[#A29CFF]">
         <Icon className="h-3.5 w-3.5" />
       </span>
-      <div className="min-w-0 flex-1">
+      <div className="min-w-0">
         <h3 className="text-xs font-bold">{title}</h3>
         <p className="text-[9px] text-slate-400">{sub}</p>
       </div>
@@ -147,42 +193,47 @@ function SectionHead({
 /* ---------- Drawer wrapper (handles open / close animation) ---------- */
 
 export default function AddNewResidentModal({
-  open, onClose, onSave,
+  open, onClose, onSave, resident,
 }: {
   open: boolean
   onClose: () => void
-  // Called with the form data when the form is saved
+  // Called with the form data when the form is submitted
   onSave?: (data: NewResidentPayload) => void
+  // ADDED: pass a resident to open the same form in edit mode (pre-filled). No resident = add mode
+  resident?: NewResidentPayload | null
 }) {
   return (
     <AnimatePresence>
-      {open && <Body onClose={onClose} onSave={onSave} />}
+      {/* key resets the form when another resident is selected */}
+      {open && <Body key={resident?.id ?? 'new'} resident={resident} onClose={onClose} onSave={onSave} />}
     </AnimatePresence>
   )
 }
 
 function Body({
-  onClose, onSave,
+  onClose, onSave, resident,
 }: {
   onClose: () => void
   onSave?: (data: NewResidentPayload) => void
+  resident?: NewResidentPayload | null
 }) {
-  // Basic information
-  const [name, setName] = useState('')
-  const [gender, setGender] = useState('')
-  const [dob, setDob] = useState('')
-  const [mobile, setMobile] = useState('')
-  const [email, setEmail] = useState('')
-  const [occupation, setOccupation] = useState('')
+  // ADDED: edit mode when a resident is given
+  const isEdit = !!resident
+  // CHANGED: the form starts with the resident's details in edit mode, blank in add mode
+  const [v, setV] = useState<Vals>(() => (resident ? toVals(resident) : INITIAL))
+  const [vehicles, setVehicles] = useState<VehicleForm[]>(() =>
+    resident && resident.vehicles.length
+      ? resident.vehicles.map((x) => ({ ...x }))
+      : [{ ...EMPTY_VEHICLE }],
+  )
+  const [errors, setErrors] = useState<Record<string, string>>({}) // error message per field
 
-  // Profile image
-  const [photo, setPhoto] = useState<File | null>(null)
-  const [preview, setPreview] = useState('')
-  const [photoError, setPhotoError] = useState('')
-
-  const [errors, setErrors] = useState<Record<string, string>>({})
-
-  const today = toISO(new Date())
+  // Flats depend on the selected tower and floor
+  // CHANGED: the current unit is kept in the list in edit mode even if it is not generated
+  const units = useMemo(
+    () => withCurrent(v.tower && v.floor ? unitsFor(v.tower, v.floor) : [], v.unit),
+    [v.tower, v.floor, v.unit],
+  )
 
   // Lock background page scroll while the drawer is open + close on Esc
   useEffect(() => {
@@ -203,69 +254,68 @@ function Body({
     }
   }, [onClose])
 
-  // Revoke the image preview URL on change / unmount
-  useEffect(() => {
-    return () => {
-      if (preview) URL.revokeObjectURL(preview)
-    }
-  }, [preview])
+  // Binds a field: updates the value and clears its error
+  // Changing the tower clears floor + unit, changing the floor clears the unit
+  const bind = (k: keyof Vals) => ({
+    value: v[k],
+    onChange: (e: ChangeEvent<HTMLInputElement | HTMLSelectElement>) => {
+      const val = e.target.value
+      setV((p) => {
+        if (k === 'tower') return { ...p, tower: val, floor: '', unit: '' }
+        if (k === 'floor') return { ...p, floor: val, unit: '' }
+        return { ...p, [k]: val }
+      })
+      setErrors((p) => {
+        if (k === 'tower') return { ...p, tower: '', floor: '', unit: '' }
+        if (k === 'floor') return { ...p, floor: '', unit: '' }
+        return { ...p, [k]: '' }
+      })
+    },
+  })
 
-  const clearErr = (k: string) => setErrors((p) => ({ ...p, [k]: '' }))
+  // Update one field of one vehicle
+  const setVehicle = (index: number, key: keyof VehicleForm, value: string) =>
+    setVehicles((p) => p.map((x, i) => (i === index ? { ...x, [key]: value } : x)))
 
-  /* Image upload */
-  function pickImage(list: FileList | null) {
-    const f = list?.[0]
-    if (!f) return
-    const okType = /\.(png|jpe?g|webp)$/i.test(f.name)
-    const okSize = f.size <= 5 * 1024 * 1024
-    if (!okType || !okSize) {
-      setPhotoError('Only PNG, JPG or WEBP images up to 5 MB are allowed')
-      return
-    }
-    setPhotoError('')
-    setPhoto(f)
-    setPreview(URL.createObjectURL(f))
-  }
-  function removeImage() {
-    setPhoto(null)
-    setPreview('')
-    setPhotoError('')
-  }
+  const addVehicle = () => setVehicles((p) => [...p, { ...EMPTY_VEHICLE }])
+  const removeVehicle = (index: number) =>
+    setVehicles((p) => p.filter((_, i) => i !== index))
 
-  // Validate the form (a draft only needs the name)
-  function validate(draft: boolean) {
+  // Basic validation
+  function validate() {
     const err: Record<string, string> = {}
-    if (!name.trim()) err.name = 'Name is required'
-    if (!draft) {
-      if (mobile && mobile.length !== 10) err.mobile = 'Enter a valid 10 digit mobile number'
-      if (email && !/^\S+@\S+\.\S+$/.test(email)) err.email = 'Enter a valid email address'
-      if (dob && dob > today) err.dob = 'Date of birth cannot be in the future'
-    }
+
+    if (!v.name.trim()) err.name = 'Full name is required'
+    if (!v.mobile.trim()) err.mobile = 'Mobile number is required'
+    else if (digits(v.mobile).length < 10) err.mobile = 'Enter a valid mobile number'
+    if (v.email && !/^\S+@\S+\.\S+$/.test(v.email)) err.email = 'Enter a valid email'
+    if (!v.tower) err.tower = 'Select a tower'
+    if (!v.floor) err.floor = 'Select a floor'
+    if (!v.unit) err.unit = 'Select a flat / unit'
+    if (v.household && Number(v.household) < 0) err.household = 'Enter a valid number'
+    if (v.emergencyPhone && digits(v.emergencyPhone).length < 10)
+      err.emergencyPhone = 'Enter a valid phone number'
+
     setErrors(err)
     return Object.keys(err).length === 0
   }
 
-  // Build the payload and send it to the parent
-  function save(draft: boolean) {
-    if (!validate(draft)) return
-    // TODO: call the API here
-    onSave?.({
-      id: Date.now(),
-      name: name.trim(),
-      gender,
-      dob,
-      mobile,
-      email: email.trim(),
-      occupation: occupation.trim(),
-      photo,
-      draft,
-    })
-    onClose()
-  }
-
   function submit(ev: FormEvent) {
     ev.preventDefault()
-    save(false)
+    if (!validate()) return // stop here when there are errors
+    // Send only the vehicles that have at least one value
+    const filled = vehicles.filter((x) => x.registration || x.model || x.parkingSlot)
+    // TODO: call the API here
+    onSave?.({
+      // CHANGED: edit mode keeps the resident's id
+      id: resident?.id ?? Date.now(),
+      ...v,
+      name: v.name.trim(),
+      email: v.email.trim(),
+      occupation: v.occupation.trim(),
+      vehicles: filled,
+    })
+    onClose()
   }
 
   return createPortal(
@@ -276,7 +326,8 @@ function Body({
       exit={{ opacity: 0 }}
       transition={{ duration: 0.25 }}
       onClick={onClose}
-      className="fixed inset-0 z-100 flex justify-end bg-black/70 py-3 pl-3 backdrop-blur-sm sm:py-5 sm:pl-0"
+      // Gap only on top and bottom (and a small left gap on phones), none on the right
+      className="fixed inset-0 z-100 flex justify-end bg-black/70 py-2 pl-2 backdrop-blur-sm sm:py-5 sm:pl-0"
     >
       {/* Drawer: full width on mobile, max-w-md from sm screens */}
       <motion.form
@@ -290,16 +341,15 @@ function Body({
         className="flex h-full w-full max-w-md flex-col overflow-hidden rounded-l-2xl border border-r-0 border-[#272D39] bg-[#10131A] text-white shadow-2xl"
       >
         {/* Header */}
-        <div className="flex shrink-0 items-start justify-between gap-3 p-3.5 pb-2 sm:p-4 sm:pb-2">
+        <div className="flex shrink-0 items-start justify-between gap-3 p-3 pb-2 sm:p-4 sm:pb-2">
           <div className="flex min-w-0 items-center gap-2.5">
             <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-linear-to-br from-[#6C63FF] to-[#4DA3FF]">
-              <UserPlus className="h-4 w-4 text-white" />
+              {/* CHANGED: icon and title depend on add / edit mode */}
+              {isEdit ? <Pencil className="h-4 w-4 text-white" /> : <UserPlus className="h-4 w-4 text-white" />}
             </span>
             <div className="min-w-0">
-              <h2 className="text-sm font-bold text-white">Add New Resident</h2>
-              <p className="text-[10px] text-slate-400">
-                Create a verified resident record and connect it to a society unit.
-              </p>
+              <h2 className="truncate text-sm font-bold text-white">{isEdit ? 'Edit Resident' : 'Add Resident'}</h2>
+              <p className="text-[10px] text-slate-400">Green Valley Residency</p>
             </div>
           </div>
           <button
@@ -313,90 +363,23 @@ function Body({
         </div>
 
         {/* Body (scrollbar hidden) */}
-        <div className={`mt-2 min-h-0 flex-1 overflow-y-auto overscroll-contain px-3.5 text-white sm:px-4 ${noScrollbar}`}>
-          <div className="rounded-xl border border-[#272D39] p-3.5">
-            {/* Section: Basic Information */}
+        <div className={`mt-2 min-h-0 flex-1 overflow-y-auto overscroll-contain px-3 text-white sm:px-4 ${noScrollbar}`}>
+          <div className="rounded-xl border border-[#272D39] p-3 sm:p-3.5">
+            {/* Section 1: Basic Information */}
             <SectionHead
+              first
               icon={ClipboardList}
               title="Basic Information"
-              sub="Enter the resident's personal and contact details."
+              sub="Personal and contact details"
             />
 
-            {/* Photo card: round avatar on the left, Upload Image / Remove pill buttons pinned to the right */}
-            <div className="mb-3">
-              <div className="flex flex-nowrap items-center justify-between gap-2 rounded-lg border border-[#272D39] bg-[#0B0E14] p-2.5">
-                {/* Round avatar */}
-                <div className="flex h-12 w-12 shrink-0 items-center justify-center overflow-hidden rounded-full border border-[#272D39] bg-[#10131A]">
-                  {preview ? (
-                    // eslint-disable-next-line @next/next/no-img-element
-                    <img src={preview} alt="Resident preview" className="h-full w-full object-cover" />
-                  ) : (
-                    <User className="h-5 w-5 text-slate-500" />
-                  )}
-                </div>
-
-                {/* Buttons (always on the right side) */}
-                <div className="flex shrink-0 items-center gap-2">
-                  {/* Upload Image (gradient pill, label wraps a hidden file input) */}
-                  <label className="flex cursor-pointer items-center justify-center gap-1.5 whitespace-nowrap rounded-full bg-linear-to-r from-[#6C63FF] to-[#4DA3FF] px-3 py-1.5 text-[10px] font-semibold text-white transition hover:opacity-90 active:scale-95">
-                    <UploadCloud className="h-3 w-3" /> {photo ? 'Change Image' : 'Upload Image'}
-                    <input
-                      type="file"
-                      accept=".png,.jpg,.jpeg,.webp"
-                      className="hidden"
-                      onChange={(e) => {
-                        pickImage(e.target.files)
-                        e.target.value = ''
-                      }}
-                    />
-                  </label>
-                  {/* Remove image (white pill with red text) */}
-                  <button
-                    type="button"
-                    onClick={removeImage}
-                    className="flex cursor-pointer items-center justify-center gap-1.5 whitespace-nowrap rounded-full bg-white px-3 py-1.5 text-[10px] font-semibold text-red-500 transition hover:opacity-90 active:scale-95"
-                  >
-                    <Trash2 className="h-3 w-3" /> Remove
-                  </button>
-                </div>
-              </div>
-
-              {/* Helper text / file info / error (below the card) */}
-              <p className={`mt-1 truncate text-[9px] ${photoError ? 'text-red-400' : 'text-slate-500'}`}>
-                {photoError ||
-                  (photo
-                    ? `${photo.name} • ${(photo.size / (1024 * 1024)).toFixed(1)} MB`
-                    : 'PNG, JPG, WEBP (Max 5MB)')}
-              </p>
-            </div>
-
-            {/* Form fields (all blank, no placeholders) */}
             <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-              <Field label="Name" error={errors.name}>
-                <IconInput
-                  icon={User}
-                  value={name}
-                  onChange={(e) => { setName(e.target.value); clearErr('name') }}
-                  error={!!errors.name}
-                />
+              <Field label="Full Name" error={errors.name} className="sm:col-span-2">
+                <IconInput icon={User} {...bind('name')} error={!!errors.name} />
               </Field>
 
               <Field label="Gender">
-                <IconSelect
-                  icon={Users}
-                  value={gender}
-                  onChange={(e) => setGender(e.target.value)}
-                  options={GENDERS}
-                />
-              </Field>
-
-              <Field label="Date Of Birth" error={errors.dob}>
-                <DateInput
-                  max={today}
-                  value={dob}
-                  onChange={(e) => { setDob(e.target.value); clearErr('dob') }}
-                  error={!!errors.dob}
-                />
+                <IconSelect icon={Users} {...bind('gender')} options={GENDERS} />
               </Field>
 
               <Field label="Mobile Number" error={errors.mobile}>
@@ -404,49 +387,181 @@ function Body({
                   icon={Phone}
                   type="tel"
                   inputMode="numeric"
-                  maxLength={10}
-                  value={mobile}
-                  onChange={(e) => { setMobile(digits(e.target.value)); clearErr('mobile') }}
+                  {...bind('mobile')}
                   error={!!errors.mobile}
                 />
               </Field>
 
-              <Field label="Email Address" error={errors.email}>
-                <IconInput
-                  icon={Mail}
-                  type="email"
-                  value={email}
-                  onChange={(e) => { setEmail(e.target.value); clearErr('email') }}
-                  error={!!errors.email}
-                />
+              <Field label="Email" error={errors.email}>
+                <IconInput icon={Mail} type="email" {...bind('email')} error={!!errors.email} />
               </Field>
 
               <Field label="Occupation">
-                <IconInput
-                  icon={Briefcase}
-                  value={occupation}
-                  onChange={(e) => setOccupation(e.target.value)}
+                <IconInput icon={Briefcase} {...bind('occupation')} />
+              </Field>
+            </div>
+
+            {/* Section 2: Unit Assignment & Move-in Schedule */}
+            <SectionHead
+              icon={MapPin}
+              title="Unit Assignment & Move-in Schedule"
+              sub="Tower, floor, flat and dates"
+            />
+
+            <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+              <Field label="Tower" error={errors.tower}>
+                <IconSelect icon={Building2} {...bind('tower')} error={!!errors.tower} options={withCurrent(TOWERS, v.tower)} />
+              </Field>
+
+              {/* Disabled until a tower is selected */}
+              <Field label="Floor" error={errors.floor}>
+                <IconSelect
+                  icon={Layers}
+                  {...bind('floor')}
+                  error={!!errors.floor}
+                  disabled={!v.tower}
+                  options={withCurrent(FLOORS, v.floor)}
                 />
               </Field>
+
+              {/* Disabled until a floor is selected */}
+              <Field label="Flat / Unit" error={errors.unit}>
+                <IconSelect
+                  icon={Home}
+                  {...bind('unit')}
+                  error={!!errors.unit}
+                  disabled={!v.floor}
+                  options={units}
+                />
+              </Field>
+
+              <Field label="Move-in Date">
+                <DateInput {...bind('moveIn')} />
+              </Field>
+
+              <Field label="Possession Date">
+                <DateInput {...bind('possession')} />
+              </Field>
+            </div>
+
+            {/* Section 3: Resident Type (Family & Emergency Contacts) */}
+            <SectionHead
+              icon={Contact}
+              title="Resident Type (Family & Emergency Contacts)"
+              sub="Type, household and emergency contact"
+            />
+
+            <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+              <Field label="Resident Type">
+                <IconSelect icon={User} {...bind('type')} options={RESIDENT_TYPES} />
+              </Field>
+
+              <Field label="Total Household Members" error={errors.household}>
+                <IconInput
+                  icon={Users}
+                  type="number"
+                  min={0}
+                  inputMode="numeric"
+                  {...bind('household')}
+                  error={!!errors.household}
+                />
+              </Field>
+
+              <Field label="Emergency Contact Name">
+                <IconInput icon={User} {...bind('emergencyName')} />
+              </Field>
+
+              <Field label="Emergency Contact Phone" error={errors.emergencyPhone}>
+                <IconInput
+                  icon={Phone}
+                  type="tel"
+                  inputMode="numeric"
+                  {...bind('emergencyPhone')}
+                  error={!!errors.emergencyPhone}
+                />
+              </Field>
+            </div>
+
+            {/* Section 4: Vehicles & Parking */}
+            <SectionHead
+              icon={Car}
+              title="Vehicles & Parking"
+              sub="Vehicle details and parking slot"
+            />
+
+            <div className="flex flex-col gap-4">
+              {vehicles.map((x, i) => (
+                <div key={i} className={i > 0 ? 'border-t border-[#272D39] pt-4' : ''}>
+                  {/* Remove button only for the extra vehicles */}
+                  {i > 0 && (
+                    <div className="mb-2 flex items-center justify-between">
+                      <span className="text-[10px] text-slate-400">Vehicle {i + 1}</span>
+                      <button
+                        type="button"
+                        onClick={() => removeVehicle(i)}
+                        aria-label="Remove vehicle"
+                        className="flex cursor-pointer items-center gap-1 text-[10px] text-red-400 hover:text-red-300"
+                      >
+                        <Trash2 className="h-3 w-3" /> Remove
+                      </button>
+                    </div>
+                  )}
+
+                  <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                    <Field label="Vehicle Registration">
+                      <IconInput
+                        icon={Car}
+                        value={x.registration}
+                        onChange={(e) => setVehicle(i, 'registration', e.target.value)}
+                      />
+                    </Field>
+                    <Field label="Vehicle Model">
+                      <IconInput
+                        icon={Car}
+                        value={x.model}
+                        onChange={(e) => setVehicle(i, 'model', e.target.value)}
+                      />
+                    </Field>
+                    <Field label="Parking Slot">
+                      <IconInput
+                        icon={ParkingCircle}
+                        value={x.parkingSlot}
+                        onChange={(e) => setVehicle(i, 'parkingSlot', e.target.value)}
+                      />
+                    </Field>
+                  </div>
+                </div>
+              ))}
+
+              {/* CHANGED: Add another vehicle (no underline, no + sign) */}
+              <button
+                type="button"
+                onClick={addVehicle}
+                className="w-fit cursor-pointer text-[10px] text-blue-500 hover:text-blue-400"
+              >
+                Add Vehicle
+              </button>
             </div>
           </div>
           <div className="h-3" />
         </div>
 
-        {/* Footer (buttons stay fixed at the bottom) */}
-        <div className="grid shrink-0 grid-cols-2 items-center gap-2 border-t border-[#272D39] p-3.5 sm:flex sm:flex-wrap sm:justify-end sm:p-4">
+        {/* Footer: buttons share the full width on phones, sit on the right on larger screens */}
+        <div className="flex shrink-0 items-center justify-end gap-2 border-t border-[#272D39] p-3 sm:p-4">
           <button
             type="button"
-            onClick={() => save(true)}
-            className="cursor-pointer rounded-md border border-[#272D39] px-3.5 py-2 text-[11px] font-semibold text-white hover:bg-white/5 sm:py-1.5"
+            onClick={onClose}
+            className="flex-1 cursor-pointer rounded-md border border-[#272D39] px-3.5 py-1.5 text-[11px] font-semibold text-white hover:bg-white/5 sm:flex-none"
           >
-            Save as Draft
+            Cancel
           </button>
+          {/* CHANGED: Continue button now has an icon on the left */}
           <button
             type="submit"
-            className="flex cursor-pointer items-center justify-center gap-1.5 rounded-md bg-linear-to-r from-[#6C63FF] to-[#4DA3FF] px-4 py-2 text-[11px] font-semibold text-white hover:opacity-90 sm:py-1.5"
+            className="flex flex-1 cursor-pointer items-center justify-center gap-1.5 rounded-md bg-linear-to-r from-[#6C63FF] to-[#4DA3FF] px-4 py-1.5 text-[11px] font-semibold text-white hover:opacity-90 sm:flex-none"
           >
-            Upload Image <ChevronRight className="h-3 w-3" />
+            {isEdit ? <Save className="h-3 w-3" /> : <UserPlus className="h-3 w-3" />}
+            {isEdit ? 'Save Changes' : 'Continue'}
           </button>
         </div>
       </motion.form>

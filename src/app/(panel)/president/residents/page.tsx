@@ -1,6 +1,8 @@
 "use client";
 
 import { useEffect, useMemo, useState } from "react";
+// ADDED: Next.js image component for the activity avatars
+import Image from "next/image";
 import { createPortal } from "react-dom";
 import { AnimatePresence, motion, type Variants } from "framer-motion";
 import {
@@ -21,8 +23,7 @@ import {
   ArrowRight,
   User,
   Pencil,
-  CreditCard,
-  DoorOpen,
+  // CHANGED: CreditCard and DoorOpen imports removed (View Payment and Move Out are gone)
   Archive,
   X,
 } from "lucide-react";
@@ -36,6 +37,10 @@ import FilterResidentModal, {
   EMPTY_RESIDENT_FILTERS,
   type ResidentFilterValues,
 } from "@/Components/FilterResident";
+// ADDED: View Profile popup (opens from the "View Profile" action)
+import ViewResidentProfileModal from "@/Components/ViewResidentProfileModal";
+// ADDED: Archive Resident confirmation popup (opens from the "Archive" action)
+import ArchiveResidentModal from "@/Components/ArchiveResidentModal";
 
 /* ---------- Animation (same as dashboard) ---------- */
 
@@ -280,15 +285,32 @@ const dataHealth = [
   ["Missing Emergency contact", 14, "#00C2B8"],
 ] as const;
 
+// CHANGED: each activity now has a profile image from the public folder (img21 - img24)
 const recentActivity = [
-  { name: "Priya Sharma", text: "Update Mobile Number", time: "5 min Ago" },
-  { name: "Aarav Mehta", text: "Added New Vehicle", time: "5 min Ago" },
+  {
+    name: "Priya Sharma",
+    text: "Update Mobile Number",
+    time: "5 min Ago",
+    img: "/img16.png",
+  },
+  {
+    name: "Aarav Mehta",
+    text: "Added New Vehicle",
+    time: "5 min Ago",
+    img: "/img22.jpg",
+  },
   {
     name: "Neha Kapoor",
     text: "Resident Verification Completed",
     time: "5 min Ago",
+    img: "/img14.png",
   },
-  { name: "Rohan Verma", text: "Moved Into Tower C", time: "1 Hour Ago" },
+  {
+    name: "Rohan Verma",
+    text: "Moved Into Tower C",
+    time: "1 Hour Ago",
+    img: "/img24.jpg",
+  },
 ];
 
 /* ---------- Badge tones (same Badge component) ---------- */
@@ -333,12 +355,10 @@ const td = "border-t border-[#272D39] px-2 py-2.5";
 const field =
   "w-full rounded-lg border border-[#272D39] bg-[#10131A] px-3 py-2 text-xs text-slate-200 outline-none placeholder:text-slate-500 focus:border-[#A29CFF]/60";
 
-// Action menu items (the last one is shown in red)
+// CHANGED: action menu items (View Payment and Move Out removed, the last one is shown in red)
 const menuItems = [
   { label: "View Profile", icon: User, danger: false },
   { label: "Edit Resident", icon: Pencil, danger: false },
-  { label: "View Payment", icon: CreditCard, danger: false },
-  { label: "Move Out", icon: DoorOpen, danger: false },
   { label: "Archive", icon: Archive, danger: true },
 ];
 
@@ -358,6 +378,43 @@ function Avatar({ name, index = 0 }: { name: string; index?: number }) {
     </span>
   );
 }
+
+/* ---------- ADDED: Edit Resident helpers ---------- */
+
+// 1 -> "1st", 12 -> "12th" (same format as the Unit column: "Tower A • 12th")
+const ordinal = (n: number) => {
+  const s = ["th", "st", "nd", "rd"];
+  const v = n % 100;
+  return `${n}${s[(v - 20) % 10] || s[v] || s[0]}`;
+};
+
+// Table row -> data used to pre-fill the Add / Edit Resident form
+const toPayload = (r: Resident): NewResidentPayload => {
+  const [tower = "", floorText = ""] = r.tower.split(" • ");
+  return {
+    id: r.id,
+    name: r.name,
+    gender: "",
+    mobile: r.phone,
+    email: r.email,
+    occupation: "",
+    tower,
+    floor: floorText.replace(/\D/g, ""),
+    unit: r.unit,
+    moveIn: "",
+    possession: "",
+    type: r.type,
+    household: String(r.family),
+    emergencyName: "",
+    emergencyPhone: "",
+    // Allocated parking slots become the vehicle rows
+    vehicles: (parkingByResident[r.id] ?? []).map((s) => ({
+      registration: s.vehicle,
+      model: "",
+      parkingSlot: s.slot,
+    })),
+  };
+};
 
 /* ---------- Parking modal ---------- */
 
@@ -508,8 +565,16 @@ export default function ResidentsPage() {
   const [query, setQuery] = useState("");
   const [page, setPage] = useState(1);
   const [parkingId, setParkingId] = useState<number | null>(null); // resident shown in the Parking modal
+  // ADDED: resident shown in the View Profile popup (null = popup closed)
+  const [viewing, setViewing] = useState<Resident | null>(null);
   // ADDED: Add New Resident drawer open / closed
   const [adding, setAdding] = useState(false);
+  // ADDED: resident rows kept in state so Edit Resident can update the table
+  const [rows, setRows] = useState<Resident[]>(residents);
+  // ADDED: resident shown in the Edit Resident form (null = form closed)
+  const [editing, setEditing] = useState<Resident | null>(null);
+  // ADDED: resident shown in the Archive popup (null = popup closed)
+  const [archiving, setArchiving] = useState<Resident | null>(null);
   // ADDED: Filter modal open / closed + the filters currently applied
   const [filterOpen, setFilterOpen] = useState(false);
   const [filters, setFilters] =
@@ -525,7 +590,7 @@ export default function ResidentsPage() {
   const list = useMemo(() => {
     const q = query.trim().toLowerCase();
     const unitQ = filters.unit.trim().toLowerCase();
-    return residents.filter(
+    return rows.filter(
       (r) =>
         (!q ||
           [r.name, r.unit, r.phone, r.email, r.sub].some((v) =>
@@ -547,7 +612,7 @@ export default function ResidentsPage() {
             : r.vehicles === 0)),
       // Documents filter is not applied yet because residents have no documents field
     );
-  }, [query, filters]);
+  }, [query, filters, rows]);
 
   // ADDED: number of filters currently applied (shown on the Filters button)
   const activeFilterCount = Object.values(filters).filter(Boolean).length;
@@ -585,12 +650,46 @@ export default function ResidentsPage() {
   const end = Math.min(page * PAGE_SIZE, list.length);
 
   // Resident selected for the Parking modal
-  const parkingResident = residents.find((r) => r.id === parkingId) ?? null;
+  const parkingResident = rows.find((r) => r.id === parkingId) ?? null;
 
   // ADDED: runs when the Add New Resident form is saved
   const handleAddResident = (data: NewResidentPayload) => {
     // TODO: call the API here to save the new resident
     console.log("New resident:", data);
+  };
+
+  // ADDED: runs when the Edit Resident form is saved -> updates the row in the table
+  const handleEditResident = (data: NewResidentPayload) => {
+    // TODO: call the API here to update the resident
+    setRows((prev) =>
+      prev.map((r) =>
+        r.id === data.id
+          ? {
+              ...r,
+              name: data.name,
+              phone: data.mobile,
+              email: data.email,
+              unit: data.unit,
+              tower: `${data.tower} \u2022 ${ordinal(Number(data.floor))}`,
+              type: (data.type || r.type) as ResidentType,
+              // Keep the resident id part of "Owner • RES-1284" and show the new type
+              sub:
+                data.type && data.type !== r.type
+                  ? `${data.type} \u2022 ${r.sub.split(" \u2022 ")[1] ?? ""}`
+                  : r.sub,
+              family: Number(data.household) || r.family,
+              vehicles: data.vehicles.length,
+            }
+          : r,
+      ),
+    );
+  };
+
+  // ADDED: runs when "Archive" is confirmed -> the resident is hidden from the directory
+  const handleArchiveResident = () => {
+    if (!archiving) return;
+    // TODO: call the API here to archive the resident
+    setRows((prev) => prev.filter((r) => r.id !== archiving.id));
   };
 
   // Close the action menu on outside click, scroll or resize
@@ -611,15 +710,27 @@ export default function ResidentsPage() {
     e.stopPropagation();
     if (menu?.id === id) return setMenu(null);
     const rect = e.currentTarget.getBoundingClientRect();
-    // Menu is ~170px wide and ~220px tall; flip up if there is no room below
+    // CHANGED: menu is ~170px wide and ~110px tall (3 items); flip up if there is no room below
     const top =
-      rect.bottom + 220 > window.innerHeight ? rect.top - 220 : rect.bottom + 6;
+      rect.bottom + 110 > window.innerHeight ? rect.top - 110 : rect.bottom + 6;
     setMenu({ id, top, left: rect.right - 170 });
   };
 
-  // Menu item click: View Parking opens the Parking modal, then the menu closes
+  // CHANGED: Menu item click: View Parking opens the Parking modal, View Profile opens the Profile popup, then the menu closes
   const handleMenuAction = (label: string) => {
     if (label === "View Parking" && menu) setParkingId(menu.id);
+    // ADDED: "View Profile" opens the profile popup for the selected row
+    if (label === "View Profile" && menu) {
+      setViewing(rows.find((r) => r.id === menu.id) ?? null);
+    }
+    // ADDED: "Edit Resident" opens the same form as Add Resident, pre-filled with the selected row
+    if (label === "Edit Resident" && menu) {
+      setEditing(rows.find((r) => r.id === menu.id) ?? null);
+    }
+    // ADDED: "Archive" opens the confirmation popup for the selected row
+    if (label === "Archive" && menu) {
+      setArchiving(rows.find((r) => r.id === menu.id) ?? null);
+    }
     setMenu(null);
   };
 
@@ -941,12 +1052,22 @@ export default function ResidentsPage() {
             }
           >
             <div className="flex flex-col gap-2">
-              {recentActivity.map((a, i) => (
+              {/* CHANGED: index removed because the avatar is now a photo */}
+              {recentActivity.map((a) => (
                 <div
                   key={a.name}
                   className="flex items-center gap-3 rounded-lg border border-[#272D39] bg-white/3 px-3 py-2"
                 >
-                  <Avatar name={a.name} index={i} />
+                  {/* CHANGED: round profile photo from the public folder instead of initials */}
+                  <span className="relative h-7 w-7 shrink-0 overflow-hidden rounded-full">
+                    <Image
+                      src={a.img}
+                      alt={a.name}
+                      fill
+                      sizes="28px"
+                      className="object-cover"
+                    />
+                  </span>
                   <div className="min-w-0 flex-1">
                     <p className="truncate text-xs font-semibold">{a.name}</p>
                     <p className="truncate text-[10px] text-slate-400">
@@ -976,10 +1097,15 @@ export default function ResidentsPage() {
       </AnimatePresence>
 
       {/* ADDED: Add New Resident drawer (opens when adding = true) */}
+      {/* CHANGED: the same form is used for Add (blank) and Edit Resident (pre-filled) */}
       <AddNewResidentModal
-        open={adding}
-        onClose={() => setAdding(false)}
-        onSave={handleAddResident}
+        open={adding || editing !== null}
+        resident={editing ? toPayload(editing) : null}
+        onClose={() => {
+          setAdding(false);
+          setEditing(null);
+        }}
+        onSave={editing ? handleEditResident : handleAddResident}
       />
 
       {/* ADDED: Filter Resident modal (opens from the Filters button) */}
@@ -988,6 +1114,20 @@ export default function ResidentsPage() {
         onClose={() => setFilterOpen(false)}
         initial={filters}
         onApply={handleApplyFilters}
+      />
+
+      {/* ADDED: View Profile popup (opens when viewing has a resident) */}
+      <ViewResidentProfileModal
+        resident={viewing}
+        onClose={() => setViewing(null)}
+      />
+
+      {/* ADDED: Archive Resident popup (opens when archiving has a resident) */}
+      <ArchiveResidentModal
+        open={archiving !== null}
+        residentName={archiving?.name}
+        onClose={() => setArchiving(null)}
+        onConfirm={handleArchiveResident}
       />
 
       {/* Action dropdown (fixed, outside the scroll area) */}
