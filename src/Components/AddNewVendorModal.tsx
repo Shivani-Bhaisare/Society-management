@@ -1,4 +1,3 @@
-// File: Components/AddNewVendorModal.tsx
 'use client'
 
 import { useEffect, useMemo, useRef, useState } from 'react'
@@ -18,6 +17,7 @@ import {
   CreditCard, CalendarDays, ShieldCheck, Paperclip, ChevronDown, Save,
   ClipboardList, ScrollText, Wrench, Star, Info,
 } from 'lucide-react'
+import { addVendorSchema } from '@/lib/validations/addVendor.schema'
 
 /* ---------- Config ---------- */
 
@@ -337,29 +337,18 @@ function Body({
     },
   })
 
-  // Basic validation
+  // Validation comes from lib/validations/addVendor.schema.ts
   function validate() {
+    const result = addVendorSchema(amcEnabled).safeParse(v)
     const err: Record<string, string> = {}
-
-    if (!v.name.trim()) err.name = 'Vendor name is required'
-    if (!v.category) err.category = 'Select a service category'
-    if (!v.mobile.trim()) err.mobile = 'Mobile number is required'
-    else if (digits(v.mobile).length < 10) err.mobile = 'Enter a valid mobile number'
-    if (v.email && !/^\S+@\S+\.\S+$/.test(v.email)) err.email = 'Enter a valid email'
-    if (!v.contractStart) err.contractStart = 'Contract start date is required'
-    if (!v.contractEnd) err.contractEnd = 'Contract end date is required'
-    else if (v.contractStart && v.contractEnd < v.contractStart)
-      err.contractEnd = 'End date must be after start date'
-    if (amcEnabled && !v.amcStart) err.amcStart = 'AMC start date is required'
-    // ADDED: AMC end date is required and cannot be before the AMC start date
-    if (amcEnabled) {
-      if (!v.amcEnd) err.amcEnd = 'AMC end date is required'
-      else if (v.amcStart && v.amcEnd < v.amcStart)
-        err.amcEnd = 'End date must be after start date'
+    if (!result.success) {
+      for (const issue of result.error.issues) {
+        const key = String(issue.path[0])
+        if (!err[key]) err[key] = issue.message
+      }
     }
-
     setErrors(err)
-    return Object.keys(err).length === 0
+    return result.success
   }
 
   function submit(ev: FormEvent) {
@@ -474,8 +463,8 @@ function Body({
                 <IconInput icon={Mail} type="email" {...bind('email')} error={!!errors.email} />
               </Field>
 
-              <Field label="Office Address" className="sm:col-span-2">
-                <IconTextArea icon={MapPin} {...bind('address')} />
+              <Field label="Office Address" error={errors.address} className="sm:col-span-2">
+                <IconTextArea icon={MapPin} {...bind('address')} error={!!errors.address} />
               </Field>
             </div>
 
@@ -495,12 +484,12 @@ function Body({
                 <IconSelect icon={BadgeCheck} {...bind('gstStatus')} options={GST_STATUSES} />
               </Field>
 
-              <Field label="GSTIN">
-                <IconInput icon={FileText} {...bind('gstin')} />
+              <Field label="GSTIN" error={errors.gstin}>
+                <IconInput icon={FileText} {...bind('gstin')} error={!!errors.gstin} />
               </Field>
 
-              <Field label="PAN Number">
-                <IconInput icon={CreditCard} {...bind('pan')} />
+              <Field label="PAN Number" error={errors.pan}>
+                <IconInput icon={CreditCard} {...bind('pan')} error={!!errors.pan} />
               </Field>
             </div>
 

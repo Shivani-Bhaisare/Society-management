@@ -1,6 +1,7 @@
+// File: AddUploadDocument.tsx
 'use client'
 
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import type {
   ElementType,
   InputHTMLAttributes,
@@ -12,6 +13,10 @@ import { AnimatePresence, motion } from 'framer-motion'
 import {
   X, UploadCloud, FileText, FileUp, Trash2, ChevronDown, History,
 } from 'lucide-react'
+import {
+  uploadDocumentSchema,
+  validateUploadDocumentFile,
+} from '@/lib/validations/uploadDocument.schema'
 
 /* ---------- Config ---------- */
 
@@ -21,10 +26,6 @@ const CATEGORIES = [
   'Audit Report', 'Bills', 'Receipts', 'Vendor Agreements', 'Insurance',
   'Notice', 'AMC',
 ]
-
-// Allowed file types and max size for the uploaded document
-const ALLOWED_FILES = /\.(pdf|docx?|xlsx?|jpe?g|png)$/i
-const MAX_FILE_MB = 10
 
 export type UploadDocumentPayload = {
   id: number
@@ -56,7 +57,8 @@ function Field({
   children: ReactNode
 }) {
   return (
-    <div className={`min-w-0 ${className}`}>
+    // data-invalid is used to scroll to the first error on submit
+    <div className={`min-w-0 ${className}`} data-invalid={error ? 'true' : undefined}>
       <label className="mb-1 block text-[10px] text-slate-400">
         {label} {hint && <span className="text-slate-500">({hint})</span>}
       </label>
@@ -162,6 +164,8 @@ function Body({
   // Highlights the drop zone while a file is dragged over it
   const [dragOver, setDragOver] = useState(false)
   const [errors, setErrors] = useState<Record<string, string>>({})
+  // Scroll container ref (used to jump to the first error)
+  const bodyRef = useRef<HTMLDivElement>(null)
 
   // Lock background page scroll while the drawer is open + close on Esc
   useEffect(() => {
@@ -184,32 +188,50 @@ function Body({
 
   const clearErr = (k: string) => setErrors((p) => ({ ...p, [k]: '' }))
 
-  /* File (browse or drag & drop) */
+  /* File (browse or drag & drop), rules come from the schema file */
   function pickFile(list: FileList | null) {
     const f = list?.[0]
     if (!f) return
-    const okType = ALLOWED_FILES.test(f.name)
-    const okSize = f.size <= MAX_FILE_MB * 1024 * 1024
-    if (okType && okSize) {
-      setFile(f)
-      setFileError('')
-    } else {
-      setFileError(
-        okType
-          ? `File size must be up to ${MAX_FILE_MB} MB`
-          : 'Only PDF, DOC, XLS, JPG, PNG files are allowed',
-      )
+    const err = validateUploadDocumentFile(f)
+    if (err) {
+      setFileError(err)
+      return
     }
+    setFile(f)
+    setFileError('')
   }
 
-  // Simple required-field validation
+  // Validate the form using the zod schema (+ the attached file)
   function validate() {
     const err: Record<string, string> = {}
-    if (!name.trim()) err.name = 'Document name is required'
-    if (!category) err.category = 'Please select a category'
+
+    const result = uploadDocumentSchema.safeParse({ name, category, description })
+    if (!result.success) {
+      // Keep only the first error message for each field
+      for (const issue of result.error.issues) {
+        const key = String(issue.path[0] ?? '')
+        if (key && !err[key]) err[key] = issue.message
+      }
+    }
+
     setErrors(err)
-    if (!file) setFileError('Please attach a document file')
-    return Object.keys(err).length === 0 && !!file
+
+    // File is required (an existing file error is kept as it is)
+    const noFile = !file
+    if (noFile && !fileError) setFileError('Please attach a document file')
+
+    const hasError = Object.keys(err).length > 0 || noFile || !!fileError
+
+    // Scroll to the first field with an error
+    if (hasError) {
+      requestAnimationFrame(() => {
+        bodyRef.current
+          ?.querySelector('[data-invalid="true"]')
+          ?.scrollIntoView({ behavior: 'smooth', block: 'center' })
+      })
+    }
+
+    return !hasError
   }
 
   function save() {
@@ -269,7 +291,10 @@ function Body({
         </div>
 
         {/* Body */}
-        <div className={`mt-2 min-h-0 flex-1 overflow-y-auto overscroll-contain px-3.5 text-white sm:px-4 ${noScrollbar}`}>
+        <div
+          ref={bodyRef}
+          className={`mt-2 min-h-0 flex-1 overflow-y-auto overscroll-contain px-3.5 text-white sm:px-4 ${noScrollbar}`}
+        >
           <div className="rounded-xl border border-[#272D39] p-3.5">
             {/* Section 1: Document Information */}
             <SectionHead first icon={FileText} title="Document Information" sub="Name, category and description" />
@@ -297,13 +322,13 @@ function Body({
               </Field>
 
               {/* Plain blank textarea (no left icon) */}
-              <Field label="Description" hint="Optional">
+              <Field label="Description" hint="Optional" error={errors.description}>
                 <textarea
                   value={description}
-                  onChange={(e) => setDescription(e.target.value)}
+                  onChange={(e) => { setDescription(e.target.value); clearErr('description') }}
                   rows={3}
                   placeholder="Add Context for Other Administrators."
-                  className={`${inputCls(false)} resize-none`}
+                  className={`${inputCls(false, !!errors.description)} resize-none`}
                 />
               </Field>
             </div>
@@ -355,7 +380,7 @@ function Body({
                   </span>
                   <button
                     type="button"
-                    onClick={() => setFile(null)}
+                    onClick={() => { setFile(null); setFileError('') }}
                     aria-label="Remove file"
                     className="cursor-pointer text-slate-400 hover:text-red-400"
                   >

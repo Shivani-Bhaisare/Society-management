@@ -1,4 +1,3 @@
-// File: AddParkingSlotModal.tsx
 'use client'
 
 import { useEffect, useState } from 'react'
@@ -7,6 +6,7 @@ import { AnimatePresence, motion } from 'framer-motion'
 import {
   X, Car, Hash, MapPin, Building2, ChevronDown, ClipboardList, ListPlus,
 } from 'lucide-react'
+import { addParkingSlotSchema } from '@/lib/validations/addParkingSlot.schema'
 
 /* ---------- Config ---------- */
 
@@ -163,14 +163,18 @@ function Body({
     },
   })
 
-  // Slot number, parking type and parking area are required. Tower is optional
+  // Validation comes from lib/validations/addParkingSlot.schema.ts
   function validate() {
+    const result = addParkingSlotSchema.safeParse(v)
     const err: Record<string, string> = {}
-    if (!v.slot.trim()) err.slot = 'Parking slot number is required'
-    if (!v.parkingType) err.parkingType = 'Select a parking type'
-    if (!v.area) err.area = 'Select a parking area'
+    if (!result.success) {
+      for (const issue of result.error.issues) {
+        const key = String(issue.path[0])
+        if (!err[key]) err[key] = issue.message
+      }
+    }
     setErrors(err)
-    return Object.keys(err).length === 0
+    return result.success
   }
 
   function submit(ev: React.FormEvent<HTMLFormElement>) {

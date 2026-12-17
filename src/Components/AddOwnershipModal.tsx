@@ -7,6 +7,7 @@ import {
   X, Building2, Layers, DoorOpen, ChevronDown, House, KeyRound, User, Users,
   CalendarDays, Plus, Trash2, UserPlus,
 } from 'lucide-react'
+import { addOwnershipSchema } from '@/lib/validations/addOwnership.schema'
 
 /* ---------- Config ---------- */
 
@@ -232,21 +233,32 @@ function Body({
   const addOwner = () =>
     setOwners((p) => [...p, { id: Math.max(...p.map((o) => o.id)) + 1, name: '' }])
 
-  const removeOwner = (id: number) => setOwners((p) => p.filter((o) => o.id !== id))
+  // Owner errors are stored by index, so they are cleared on change / remove
+  const clearOwnerErrors = () =>
+    setErrors((p) => Object.fromEntries(Object.entries(p).filter(([k]) => !k.startsWith('owners.'))))
 
-  const changeOwner = (id: number, name: string) =>
+  const removeOwner = (id: number) => {
+    setOwners((p) => p.filter((o) => o.id !== id))
+    clearOwnerErrors()
+  }
+
+  const changeOwner = (id: number, name: string) => {
     setOwners((p) => p.map((o) => (o.id === id ? { ...o, name } : o)))
+    clearOwnerErrors()
+  }
 
-  // Tower and floor are required; move-out cannot be before move-in
+  // Validation comes from lib/validations/addOwnership.schema.ts
   function validate() {
+    const result = addOwnershipSchema.safeParse({ ...v, owners })
     const err: Record<string, string> = {}
-    if (!v.tower) err.tower = 'Tower / Block is required'
-    if (!v.floor) err.floor = 'Floor is required'
-    if (v.moveInDate && v.moveOutDate && v.moveOutDate < v.moveInDate) {
-      err.moveOutDate = 'Move-out date cannot be before move-in date'
+    if (!result.success) {
+      for (const issue of result.error.issues) {
+        const key = issue.path.join('.') // e.g. "tower" or "owners.0.name"
+        if (!err[key]) err[key] = issue.message
+      }
     }
     setErrors(err)
-    return Object.keys(err).length === 0
+    return result.success
   }
 
   function submit(ev: React.FormEvent<HTMLFormElement>) {
@@ -382,7 +394,7 @@ function Body({
             {/* Owner information */}
             <Section icon={Users} title="Owner Information">
               {owners.map((o, i) => (
-                <Field key={o.id} label={i === 0 ? 'Owner Name' : `Owner Name ${i + 1}`}>
+                <Field key={o.id} label={i === 0 ? 'Owner Name' : `Owner Name ${i + 1}`} error={errors[`owners.${i}.name`]}>
                   <div className="flex items-center gap-2">
                     <div className="relative min-w-0 flex-1">
                       <User className="pointer-events-none absolute left-2.5 top-1/2 h-3 w-3 -translate-y-1/2 text-slate-500" />
@@ -391,7 +403,7 @@ function Body({
                         onChange={(e) => changeOwner(o.id, e.target.value)}
                         placeholder="Amit Sharma"
                         aria-label={`Owner name ${i + 1}`}
-                        className={inputCls(true)}
+                        className={inputCls(true, !!errors[`owners.${i}.name`])}
                       />
                     </div>
                     {i > 0 && (

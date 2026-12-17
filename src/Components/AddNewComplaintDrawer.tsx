@@ -7,6 +7,7 @@ import {
   X, FileText, Tag, Flag, Phone, CalendarDays, Building2, Home, User,
   UserCheck, Users, ClipboardList, MapPin, Wrench, Paperclip, Plus, FilePlus2,
 } from 'lucide-react'
+import { newComplaintSchema } from '@/lib/validations/newComplaint.schema'
 
 // Config (dropdown options)
 
@@ -239,18 +240,18 @@ function AddNewBody({
     e.target.value = ''
   }
 
-  // Simple validation
+  // Validation comes from lib/validations/newComplaint.schema.ts
   function validate() {
+    const result = newComplaintSchema.safeParse(v)
     const err: Record<string, string> = {}
-    if (!v.title.trim()) err.title = 'Complaint title is required'
-    if (!v.category) err.category = 'Select a category'
-    if (v.contact.trim() && !/^\+?\d[\d\s]{8,14}$/.test(v.contact.trim()))
-      err.contact = 'Enter a valid phone number'
-    if (!v.description.trim()) err.description = 'Description is required'
-    if (v.dateReported && v.resolutionDate && v.resolutionDate < v.dateReported)
-      err.resolutionDate = 'Resolution date must be after reported date'
+    if (!result.success) {
+      for (const issue of result.error.issues) {
+        const key = String(issue.path[0])
+        if (!err[key]) err[key] = issue.message
+      }
+    }
     setErrors(err)
-    return Object.keys(err).length === 0
+    return result.success
   }
 
   function submit(ev: React.FormEvent<HTMLFormElement>) {

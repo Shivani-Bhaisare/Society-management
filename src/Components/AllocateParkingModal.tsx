@@ -1,12 +1,13 @@
 // File: AllocateParkingModal.tsx
 'use client'
 
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { AnimatePresence, motion } from 'framer-motion'
 import {
   X, Car, Hash, Home, User, CalendarDays, ChevronDown, ClipboardList, CheckCircle2, Settings2,
 } from 'lucide-react'
+import { allocateParkingSchema } from '@/lib/validations/allocateParking.schema'
 
 /* ---------- Config ---------- */
 
@@ -77,7 +78,8 @@ function Field({
   children: React.ReactNode
 }) {
   return (
-    <div className={`min-w-0 ${className}`}>
+    // data-invalid is used to scroll to the first error on submit
+    <div className={`min-w-0 ${className}`} data-invalid={error ? 'true' : undefined}>
       <label className="mb-1 block text-[10px] text-slate-400 sm:text-[11px]">{label}</label>
       {children}
       {error && <p className="mt-1 text-[9px] text-red-400 sm:text-[10px]">{error}</p>}
@@ -152,6 +154,8 @@ function Body({
 }) {
   const [v, setV] = useState<AllocateValues>(INITIAL)
   const [errors, setErrors] = useState<Record<string, string>>({})
+  // Scroll container ref (used to jump to the first error)
+  const bodyRef = useRef<HTMLDivElement>(null)
 
   // Lock background page scroll while the drawer is open + close on Esc
   useEffect(() => {
@@ -195,15 +199,30 @@ function Body({
   const residents = v.flat ? RESIDENTS_BY_FLAT[v.flat] ?? [] : []
   const vehicles = v.flat ? VEHICLES_BY_FLAT[v.flat] ?? [] : []
 
-  // Everything except remarks is required
+  // Validate the form using the zod schema (everything except remarks is required)
   function validate() {
     const err: Record<string, string> = {}
-    if (!v.slot) err.slot = 'Select a parking slot'
-    if (!v.flat) err.flat = 'Select a flat / unit'
-    if (!v.resident) err.resident = 'Select an owner / resident'
-    if (!v.vehicle) err.vehicle = 'Select a registered vehicle'
-    if (!v.date) err.date = 'Pick an allocated date'
+
+    const result = allocateParkingSchema.safeParse(v)
+    if (!result.success) {
+      // Keep only the first error message for each field
+      for (const issue of result.error.issues) {
+        const key = String(issue.path[0] ?? '')
+        if (key && !err[key]) err[key] = issue.message
+      }
+    }
+
     setErrors(err)
+
+    // Scroll to the first field with an error
+    if (Object.keys(err).length > 0) {
+      requestAnimationFrame(() => {
+        bodyRef.current
+          ?.querySelector('[data-invalid="true"]')
+          ?.scrollIntoView({ behavior: 'smooth', block: 'center' })
+      })
+    }
+
     return Object.keys(err).length === 0
   }
 
@@ -268,7 +287,10 @@ function Body({
         </div>
 
         {/* Body */}
-        <div className={`mt-2 min-h-0 flex-1 overflow-y-auto overscroll-contain px-3.5 text-white sm:px-4 lg:px-5 ${noScrollbar}`}>
+        <div
+          ref={bodyRef}
+          className={`mt-2 min-h-0 flex-1 overflow-y-auto overscroll-contain px-3.5 text-white sm:px-4 lg:px-5 ${noScrollbar}`}
+        >
           <div className="rounded-xl border border-[#272D39] p-3 sm:p-3.5 lg:p-4">
             {/* Section heading */}
             <div className="mb-3 flex items-center gap-2.5">
@@ -340,13 +362,13 @@ function Body({
               </Field>
 
               {/* Remarks */}
-              <Field label="Remarks (optional)">
+              <Field label="Remarks (optional)" error={errors.remarks}>
                 <textarea
                   rows={3}
                   maxLength={250}
                   {...bind('remarks')}
                   placeholder="e.g. Second Car. Approved by Committee"
-                  className={`${inputCls()} resize-none ${noScrollbar}`}
+                  className={`${inputCls(false, !!errors.remarks)} resize-none ${noScrollbar}`}
                 />
               </Field>
             </div>

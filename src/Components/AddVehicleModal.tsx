@@ -1,3 +1,4 @@
+// File: AddVehicleModal.tsx
 'use client'
 
 import { useEffect, useRef, useState } from 'react'
@@ -7,6 +8,11 @@ import {
   X, Car, CalendarDays, Upload, FileText, Trash2, ChevronDown, Hash, Tag,
   Palette, Building2, House, User, Users, Plus,
 } from 'lucide-react'
+import {
+  addVehicleSchema,
+  validateVehicleFile,
+  VEHICLE_MAX_FILE_MB,
+} from '@/lib/validations/addVehicle.schema'
 
 /* ---------- Config ---------- */
 
@@ -82,7 +88,8 @@ function Field({
   children: React.ReactNode
 }) {
   return (
-    <div className={`min-w-0 ${className}`}>
+    // data-invalid is used to scroll to the first error on submit
+    <div className={`min-w-0 ${className}`} data-invalid={error ? 'true' : undefined}>
       <label className="mb-1 block text-[10px] text-slate-400 sm:text-[11px]">{label}</label>
       {children}
       {error && <p className="mt-1 text-[9px] text-red-400 sm:text-[10px]">{error}</p>}
@@ -172,6 +179,8 @@ function Body({
   const [file, setFile] = useState<File | null>(null)
   const [errors, setErrors] = useState<Record<string, string>>({})
   const fileRef = useRef<HTMLInputElement>(null)
+  // Scroll container ref (used to jump to the first error)
+  const bodyRef = useRef<HTMLDivElement>(null)
 
   // Dependent dropdown lists
   const towers = Object.keys(TOWER_DATA)
@@ -209,21 +218,60 @@ function Body({
         if (k === 'unit') next.resident = ''
         return next
       })
-      setErrors((p) => ({ ...p, [k]: '' }))
+      // Vehicle number error depends on the vehicle type, so clear both when type changes
+      setErrors((p) => ({
+        ...p,
+        [k]: '',
+        ...(k === 'vehicleType' ? { vehicleNumber: '' } : {}),
+        ...(k === 'tower' ? { unit: '', resident: '' } : {}),
+        ...(k === 'unit' ? { resident: '' } : {}),
+      }))
     },
   })
 
-  // Simple validation (all main fields are required)
+  // Handle the selected certificate (rules come from the schema file)
+  function pickFile(e: React.ChangeEvent<HTMLInputElement>) {
+    const f = e.target.files?.[0]
+    if (!f) return
+
+    const fileError = validateVehicleFile(f)
+    if (fileError) {
+      setErrors((p) => ({ ...p, file: fileError }))
+      e.target.value = ''
+      return
+    }
+
+    setFile(f)
+    setErrors((p) => ({ ...p, file: '' }))
+  }
+
+  // Validate the form using the zod schema
   function validate() {
     const err: Record<string, string> = {}
-    if (!v.vehicleNumber.trim()) err.vehicleNumber = 'Vehicle number is required'
-    if (!v.make.trim()) err.make = 'Vehicle make is required'
-    if (!v.model.trim()) err.model = 'Vehicle model is required'
-    if (!v.registrationDate) err.registrationDate = 'Registration date is required'
-    if (!v.tower) err.tower = 'Select a tower / block'
-    if (!v.unit) err.unit = 'Select a unit / flat'
-    if (!v.resident) err.resident = 'Select a resident'
+
+    const result = addVehicleSchema.safeParse(v)
+    if (!result.success) {
+      // Keep only the first error message for each field
+      for (const issue of result.error.issues) {
+        const key = String(issue.path[0] ?? '')
+        if (key && !err[key]) err[key] = issue.message
+      }
+    }
+
+    // Keep an existing file error (type / size) so it blocks the save
+    if (errors.file) err.file = errors.file
+
     setErrors(err)
+
+    // Scroll to the first field with an error
+    if (Object.keys(err).length > 0) {
+      requestAnimationFrame(() => {
+        bodyRef.current
+          ?.querySelector('[data-invalid="true"]')
+          ?.scrollIntoView({ behavior: 'smooth', block: 'center' })
+      })
+    }
+
     return Object.keys(err).length === 0
   }
 
@@ -231,7 +279,14 @@ function Body({
     ev.preventDefault()
     if (!validate()) return
     // TODO: add API call here (send form values + certificate file)
-    onSave?.({ ...v, id: Date.now(), certificate: file })
+    onSave?.({
+      ...v,
+      vehicleNumber: v.vehicleNumber.trim().toUpperCase(),
+      make: v.make.trim(),
+      model: v.model.trim(),
+      id: Date.now(),
+      certificate: file,
+    })
     onClose()
   }
 
@@ -281,6 +336,7 @@ function Body({
 
         {/* Body: scrolls without a visible scrollbar */}
         <div
+          ref={bodyRef}
           className={`mt-2 min-h-0 flex-1 overflow-y-auto overscroll-contain px-3.5 text-white sm:px-4 lg:px-5 ${noScrollbar}`}
         >
           <div className="rounded-xl border border-[#272D39] p-3 sm:p-3.5 lg:p-4">
@@ -373,11 +429,16 @@ function Body({
               type="file"
               accept=".pdf,.doc,.docx,image/*"
               className="hidden"
-              onChange={(e) => setFile(e.target.files?.[0] ?? null)}
+              onChange={pickFile}
             />
 
             {/* Dashed upload card */}
-            <div className="flex items-center justify-between gap-3 rounded-md border border-dashed border-[#272D39] bg-[#0B0E14] px-2.5 py-2.5">
+            <div
+              data-invalid={errors.file ? 'true' : undefined}
+              className={`flex items-center justify-between gap-3 rounded-md border border-dashed bg-[#0B0E14] px-2.5 py-2.5 ${
+                errors.file ? 'border-red-500/60' : 'border-[#272D39]'
+              }`}
+            >
               <span className="flex min-w-0 items-center gap-2.5">
                 <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-lg bg-[#6C63FF]/20 text-[#A29CFF]">
                   {file ? <FileText className="h-3.5 w-3.5" /> : <Upload className="h-3.5 w-3.5" />}
@@ -387,7 +448,7 @@ function Body({
                     {file ? file.name : 'Upload Registration Certificate'}
                   </span>
                   <span className="block text-[9px] text-slate-400 sm:text-[10px]">
-                    PDF, DOC or Image up to 1000 MB
+                    PDF, DOC or Image up to {VEHICLE_MAX_FILE_MB} MB
                   </span>
                 </span>
               </span>
@@ -398,6 +459,7 @@ function Body({
                     type="button"
                     onClick={() => {
                       setFile(null)
+                      setErrors((p) => ({ ...p, file: '' }))
                       if (fileRef.current) fileRef.current.value = ''
                     }}
                     aria-label="Remove file"
@@ -415,6 +477,9 @@ function Body({
                 </button>
               </span>
             </div>
+            {errors.file && (
+              <p className="mt-1 text-[9px] text-red-400 sm:text-[10px]">{errors.file}</p>
+            )}
           </div>
           <div className="h-3" />
         </div>

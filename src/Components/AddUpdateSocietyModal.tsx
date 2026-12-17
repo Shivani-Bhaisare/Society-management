@@ -1,9 +1,11 @@
+// File: AddUpdateSocietyModal.tsx
 'use client'
 
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { AnimatePresence, motion } from 'framer-motion'
 import { X, Building2, CalendarDays, Save } from 'lucide-react'
+import { updateSocietySchema } from '@/lib/validations/updateSociety.schema'
 
 // Config
 
@@ -53,7 +55,8 @@ function Field({
   children: React.ReactNode
 }) {
   return (
-    <div className={`min-w-0 ${className}`}>
+    // data-invalid is used to scroll to the first error on submit
+    <div className={`min-w-0 ${className}`} data-invalid={error ? 'true' : undefined}>
       <label className="mb-1 block text-[10px] text-slate-400 sm:text-[11px]">
         {label}
       </label>
@@ -65,13 +68,16 @@ function Field({
 
 // Select with a chevron on the right
 function Select({
-  options, ...props
-}: { options: string[] } & React.SelectHTMLAttributes<HTMLSelectElement>) {
+  options, error, ...props
+}: {
+  options: string[]
+  error?: boolean
+} & React.SelectHTMLAttributes<HTMLSelectElement>) {
   return (
     <div className="relative">
       <select
         {...props}
-        className={`${inputCls()} cursor-pointer appearance-none pr-7`}
+        className={`${inputCls(false, error)} cursor-pointer appearance-none pr-7`}
       >
         {options.map((o) => (
           <option key={o} value={o} className="bg-[#10131A] text-white">{o}</option>
@@ -115,6 +121,8 @@ function Body({
   // Inputs start blank, dropdowns start with "Active"
   const [v, setV] = useState<SocietyValues>({ ...INITIAL, ...initial })
   const [errors, setErrors] = useState<Record<string, string>>({})
+  // Scroll container ref (used to jump to the first error)
+  const bodyRef = useRef<HTMLDivElement>(null)
 
   // Lock background page scroll while the drawer is open + close on Esc
   useEffect(() => {
@@ -143,17 +151,40 @@ function Body({
     ) => {
       const val = e.target.value
       setV((p) => ({ ...p, [k]: val }))
-      setErrors((p) => ({ ...p, [k]: '' }))
+      // New status error depends on current status, so clear both when either changes
+      setErrors((p) => ({
+        ...p,
+        [k]: '',
+        ...(k === 'currentStatus' ? { newStatus: '' } : {}),
+        ...(k === 'newStatus' ? { currentStatus: '' } : {}),
+      }))
     },
   })
 
-  // Simple validation
+  // Validate the form using the zod schema
   function validate() {
     const err: Record<string, string> = {}
-    if (!v.name.trim()) err.name = 'Society name is required'
-    if (!v.effectiveDate) err.effectiveDate = 'Effective date is required'
-    if (!v.reason.trim()) err.reason = 'Reason for status change is required'
+
+    const result = updateSocietySchema.safeParse(v)
+    if (!result.success) {
+      // Keep only the first error message for each field
+      for (const issue of result.error.issues) {
+        const key = String(issue.path[0] ?? '')
+        if (key && !err[key]) err[key] = issue.message
+      }
+    }
+
     setErrors(err)
+
+    // Scroll to the first field with an error
+    if (Object.keys(err).length > 0) {
+      requestAnimationFrame(() => {
+        bodyRef.current
+          ?.querySelector('[data-invalid="true"]')
+          ?.scrollIntoView({ behavior: 'smooth', block: 'center' })
+      })
+    }
+
     return Object.keys(err).length === 0
   }
 
@@ -213,7 +244,10 @@ function Body({
         </div>
 
         {/* Scrollable body (scrollbar hidden) */}
-        <div className={`mt-2 min-h-0 flex-1 overflow-y-auto overscroll-contain px-3.5 text-white sm:px-4 lg:px-5 ${noScrollbar}`}>
+        <div
+          ref={bodyRef}
+          className={`mt-2 min-h-0 flex-1 overflow-y-auto overscroll-contain px-3.5 text-white sm:px-4 lg:px-5 ${noScrollbar}`}
+        >
           <div className="rounded-xl border border-[#272D39] p-3 sm:p-3.5 lg:p-4">
             {/* Society name + current status */}
             <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
@@ -225,15 +259,23 @@ function Body({
                 />
               </Field>
 
-              <Field label="Current Status">
-                <Select {...bind('currentStatus')} options={STATUSES} />
+              <Field label="Current Status" error={errors.currentStatus}>
+                <Select
+                  {...bind('currentStatus')}
+                  options={STATUSES}
+                  error={!!errors.currentStatus}
+                />
               </Field>
             </div>
 
             {/* New status + effective date */}
             <div className="mt-3 grid grid-cols-1 gap-3 sm:grid-cols-2">
-              <Field label="New Status">
-                <Select {...bind('newStatus')} options={STATUSES} />
+              <Field label="New Status" error={errors.newStatus}>
+                <Select
+                  {...bind('newStatus')}
+                  options={STATUSES}
+                  error={!!errors.newStatus}
+                />
               </Field>
 
               <Field label="Effective Date" error={errors.effectiveDate}>

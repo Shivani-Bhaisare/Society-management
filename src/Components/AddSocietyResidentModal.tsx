@@ -8,6 +8,7 @@ import {
   X, Building2, Layers, DoorOpen, ChevronDown, User, Users, Phone, Mail,
   Contact, PhoneCall, Plus, Trash2, UserPlus,
 } from 'lucide-react'
+import { societyResidentSchema } from '@/lib/validations/societyResident.schema'
 
 /* ---------- Config ---------- */
 
@@ -181,7 +182,12 @@ function ExtraLabel({ children }: { children: React.ReactNode }) {
 function RowList({
   rows, setRows, extras, setExtras, label, addLabel, icon, placeholder,
   type = 'text', extraNameLabel, relations,
+  errors, rowsKey, extrasKey, clearErrors,
 }: {
+  errors: Record<string, string>
+  rowsKey: string
+  extrasKey: string
+  clearErrors: (prefix: string) => void
   rows: Row[]
   setRows: React.Dispatch<React.SetStateAction<Row[]>>
   extras: ExtraRow[]
@@ -194,10 +200,15 @@ function RowList({
   extraNameLabel: string
   relations: string[]
 }) {
-  const remove = (id: number) => setRows((p) => p.filter((r) => r.id !== id))
+  const remove = (id: number) => {
+    setRows((p) => p.filter((r) => r.id !== id))
+    clearErrors(rowsKey)
+  }
 
-  const change = (id: number, value: string) =>
+  const change = (id: number, value: string) => {
     setRows((p) => p.map((r) => (r.id === id ? { ...r, value } : r)))
+    clearErrors(rowsKey)
+  }
 
   // "Add" button adds a new Name + Relationship + Mobile row below
   const addExtra = () =>
@@ -206,16 +217,21 @@ function RowList({
       { id: Math.max(0, ...p.map((r) => r.id)) + 1, name: '', relationship: '', mobile: '' },
     ])
 
-  const removeExtra = (id: number) => setExtras((p) => p.filter((r) => r.id !== id))
+  const removeExtra = (id: number) => {
+    setExtras((p) => p.filter((r) => r.id !== id))
+    clearErrors(extrasKey)
+  }
 
-  const changeExtra = (id: number, key: 'name' | 'relationship' | 'mobile', value: string) =>
+  const changeExtra = (id: number, key: 'name' | 'relationship' | 'mobile', value: string) => {
     setExtras((p) => p.map((r) => (r.id === id ? { ...r, [key]: value } : r)))
+    clearErrors(extrasKey)
+  }
 
   return (
     <>
       {/* Original input */}
       {rows.map((r, i) => (
-        <Field key={r.id} label={i === 0 ? label : `${label} ${i + 1}`}>
+        <Field key={r.id} label={i === 0 ? label : `${label} ${i + 1}`} error={errors[`${rowsKey}.${i}.value`]}>
           <div className="flex items-center gap-2">
             <IconInput
               icon={icon}
@@ -223,6 +239,7 @@ function RowList({
               value={r.value}
               onChange={(e) => change(r.id, e.target.value)}
               placeholder={placeholder}
+              error={!!errors[`${rowsKey}.${i}.value`]}
               aria-label={`${label} ${i + 1}`}
             />
             {i > 0 && (
@@ -262,7 +279,7 @@ function RowList({
                 value={r.name}
                 onChange={(e) => changeExtra(r.id, 'name', e.target.value)}
                 aria-label={`${extraNameLabel} ${i + 1}`}
-                className={inputCls()}
+                className={inputCls(false, !!errors[`${extrasKey}.${i}.name`])}
               />
             </div>
 
@@ -284,10 +301,18 @@ function RowList({
                 value={r.mobile}
                 onChange={(e) => changeExtra(r.id, 'mobile', e.target.value)}
                 aria-label={`Mobile number ${i + 1}`}
-                className={inputCls()}
+                className={inputCls(false, !!errors[`${extrasKey}.${i}.mobile`])}
               />
             </div>
           </div>
+
+          {['name', 'relationship', 'mobile'].map((k) =>
+            errors[`${extrasKey}.${i}.${k}`] ? (
+              <p key={k} className="text-[9px] text-red-400 sm:text-[10px]">
+                {errors[`${extrasKey}.${i}.${k}`]}
+              </p>
+            ) : null,
+          )}
         </div>
       ))}
 
@@ -368,17 +393,25 @@ function Body({
     },
   })
 
-  // Tower and floor are required; email is checked only when filled
+  // Validation comes from lib/validations/societyResident.schema.ts
   function validate() {
+    const result = societyResidentSchema.safeParse({
+      ...v, members, contacts, extraMembers, extraContacts,
+    })
     const err: Record<string, string> = {}
-    if (!v.tower) err.tower = 'Tower / Block is required'
-    if (!v.floor) err.floor = 'Floor is required'
-    if (v.email.trim() && !/^\S+@\S+\.\S+$/.test(v.email.trim())) {
-      err.email = 'Enter a valid email address'
+    if (!result.success) {
+      for (const issue of result.error.issues) {
+        const key = issue.path.join('.') // e.g. "tower" or "extraMembers.0.name"
+        if (!err[key]) err[key] = issue.message
+      }
     }
     setErrors(err)
-    return Object.keys(err).length === 0
+    return result.success
   }
+
+  // Row errors are stored by index, so they are cleared when that list changes
+  const clearRowErrors = (prefix: string) =>
+    setErrors((p) => Object.fromEntries(Object.entries(p).filter(([k]) => !k.startsWith(prefix + '.'))))
 
   // Removes empty rows
   const filled = (rows: Row[]) => rows.map((r) => r.value.trim()).filter(Boolean)
@@ -489,12 +522,12 @@ function Body({
 
             {/* Resident information */}
             <Section icon={User} title="Resident Information">
-              <Field label="Full Name">
-                <IconInput icon={User} {...bind('fullName')} aria-label="Full name" placeholder="Full Name" />
+              <Field label="Full Name" error={errors.fullName}>
+                <IconInput icon={User} {...bind('fullName')} error={!!errors.fullName} aria-label="Full name" placeholder="Full Name" />
               </Field>
 
-              <Field label="Mobile Number">
-                <IconInput icon={Phone} {...bind('mobile')} type="tel" aria-label="Mobile number" placeholder="Mobile Number" />
+              <Field label="Mobile Number" error={errors.mobile}>
+                <IconInput icon={Phone} {...bind('mobile')} error={!!errors.mobile} type="tel" aria-label="Mobile number" placeholder="Mobile Number" />
               </Field>
 
               <Field label="Email Address" error={errors.email}>
@@ -532,6 +565,10 @@ function Body({
                 placeholder="Amit Sharma"
                 extraNameLabel="Full Name"
                 relations={FAMILY_RELATIONS}
+                errors={errors}
+                rowsKey="members"
+                extrasKey="extraMembers"
+                clearErrors={clearRowErrors}
               />
             </Section>
 
@@ -549,6 +586,10 @@ function Body({
                 type="tel"
                 extraNameLabel="Contact Name"
                 relations={EMERGENCY_RELATIONS}
+                errors={errors}
+                rowsKey="contacts"
+                extrasKey="extraContacts"
+                clearErrors={clearRowErrors}
               />
             </Section>
           </div>

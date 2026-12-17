@@ -1,4 +1,3 @@
-// File: Components/AddRecordTransactionModal.tsx
 'use client'
 
 import { useEffect, useState } from 'react'
@@ -9,6 +8,7 @@ import {
   X, ChevronDown, ReceiptText, FileText, IndianRupee, LayoutGrid, CreditCard,
   Landmark, StickyNote, Plus,
 } from 'lucide-react'
+import { recordTransactionSchema } from '@/lib/validations/recordTransaction.schema'
 
 /* ---------- Config ---------- */
 
@@ -175,17 +175,20 @@ function Body({
 
   const clearErr = (k: string) => setErrors((p) => ({ ...p, [k]: '' }))
 
-  // Check the required fields
+  // Validation comes from lib/validations/recordTransaction.schema.ts
   function validate() {
+    const result = recordTransactionSchema.safeParse({
+      description, amount, date, category, paymentMode, bankAccount, notes,
+    })
     const err: Record<string, string> = {}
-    if (!description.trim()) err.description = 'Description is required'
-    if (!amount || Number(amount) <= 0) err.amount = 'Enter an amount greater than 0'
-    if (!date) err.date = 'Pick a date'
-    if (!category) err.category = 'Select a category'
-    if (!paymentMode) err.paymentMode = 'Select a payment mode'
-    if (!bankAccount) err.bankAccount = 'Select a bank account'
+    if (!result.success) {
+      for (const issue of result.error.issues) {
+        const key = String(issue.path[0])
+        if (!err[key]) err[key] = issue.message
+      }
+    }
     setErrors(err)
-    return Object.keys(err).length === 0
+    return result.success
   }
 
   function submit(ev: FormEvent) {

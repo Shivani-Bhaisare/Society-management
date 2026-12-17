@@ -1,9 +1,10 @@
 "use client";
 
-import { useEffect, useState, type ReactNode } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import { AnimatePresence, motion } from "framer-motion";
 import { X, ChevronDown, CalendarClock, Save } from "lucide-react";
+import { configureSlotSchema } from "@/lib/validations/configureSlot.schema";
 
 /* ---------- Types ---------- */
 
@@ -60,7 +61,8 @@ const inputCls = (error = false) =>
 // Label + input + error text
 function Field({ label, error, children }: { label: string; error?: string; children: ReactNode }) {
   return (
-    <div className="min-w-0">
+    // data-invalid is used to scroll to the first error on submit
+    <div className="min-w-0" data-invalid={error ? "true" : undefined}>
       <label className="mb-1 block text-[10px] text-slate-400 sm:text-[11px]">{label}</label>
       {children}
       {error && <p className="mt-1 text-[9px] text-red-400 sm:text-[10px]">{error}</p>}
@@ -122,6 +124,8 @@ function Body({ amenities, onClose, onSave }: Required<Omit<Props, "open">>) {
   // Form starts blank every time the modal opens
   const [form, setForm] = useState(EMPTY);
   const [errors, setErrors] = useState<Record<string, string>>({});
+  // Scroll container ref (used to jump to the first error)
+  const bodyRef = useRef<HTMLDivElement>(null);
 
   // Update one field and clear its error
   const set = (key: keyof typeof EMPTY, value: string) => {
@@ -172,17 +176,27 @@ function Body({ amenities, onClose, onSave }: Required<Omit<Props, "open">>) {
   const submit = (e: React.FormEvent) => {
     e.preventDefault();
 
+    // Validate the form using the zod schema
     const err: Record<string, string> = {};
-    if (!form.amenity) err.amenity = "Amenity is required";
-    if (!form.date) err.date = "Booking date is required";
-    if (!(Number(form.duration) > 0)) err.duration = "Enter a valid duration";
-    if (!form.startTime) err.startTime = "Start time is required";
-    if (!form.endTime) err.endTime = "End time is required";
-    else if (form.startTime && form.endTime <= form.startTime) err.endTime = "Must be after start time";
-    if (!(Number(form.capacity) > 0)) err.capacity = "Enter a valid number";
-    if (!form.status) err.status = "Slot availability is required";
+    const result = configureSlotSchema.safeParse(form);
+    if (!result.success) {
+      // Keep only the first error message for each field
+      for (const issue of result.error.issues) {
+        const key = String(issue.path[0] ?? "");
+        if (key && !err[key]) err[key] = issue.message;
+      }
+    }
     setErrors(err);
-    if (Object.keys(err).length > 0) return;
+
+    if (Object.keys(err).length > 0) {
+      // Scroll to the first field with an error
+      requestAnimationFrame(() => {
+        bodyRef.current
+          ?.querySelector('[data-invalid="true"]')
+          ?.scrollIntoView({ behavior: "smooth", block: "center" });
+      });
+      return;
+    }
 
     // TODO: add the API call here
     onSave({
@@ -240,7 +254,10 @@ function Body({ amenities, onClose, onSave }: Required<Omit<Props, "open">>) {
         </div>
 
         {/* Scrollable body */}
-        <div className={`mt-2 min-h-0 flex-1 overflow-y-auto overscroll-contain px-3.5 sm:px-4 lg:px-5 ${noScrollbar}`}>
+        <div
+          ref={bodyRef}
+          className={`mt-2 min-h-0 flex-1 overflow-y-auto overscroll-contain px-3.5 sm:px-4 lg:px-5 ${noScrollbar}`}
+        >
           {/* Section heading with the blue accent bar */}
           <div className="mb-2 border-l-2 border-blue-500 pl-2">
             <h3 className="text-xs font-semibold text-white">Details</h3>

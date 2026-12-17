@@ -5,6 +5,12 @@ import type { DragEvent, FormEvent, ReactNode } from 'react'
 import { createPortal } from 'react-dom'
 import { AnimatePresence, motion } from 'framer-motion'
 import { X, ChevronDown, Upload, UploadCloud, FileText, Trash2, CalendarDays } from 'lucide-react'
+import {
+  societyDocumentSchema,
+  validateSocietyDocumentFile,
+  SOCIETY_DOC_NAME_MAX,
+  SOCIETY_DOC_DESC_MAX,
+} from '@/lib/validations/societyDocument.schema'
 
 /* ---------- Config ---------- */
 
@@ -43,9 +49,8 @@ const RECORDS: Record<string, string[]> = {
 }
 
 const ACCEPT = '.pdf,.doc,.docx,.xls,.xlsx,.jpg,.jpeg,.png'
-const MAX_MB = 10
-const MAX_NAME = 100
-const MAX_DESC = 300
+const MAX_NAME = SOCIETY_DOC_NAME_MAX
+const MAX_DESC = SOCIETY_DOC_DESC_MAX
 
 const noScrollbar = '[scrollbar-width:none] [-ms-overflow-style:none] [&::-webkit-scrollbar]:hidden'
 
@@ -63,15 +68,6 @@ const fileColor = (name: string) => {
   if (/\.docx?$/i.test(name)) return 'text-blue-400 bg-blue-500/15'
   if (/\.xlsx?$/i.test(name)) return 'text-emerald-400 bg-emerald-500/15'
   return 'text-amber-400 bg-amber-500/15'
-}
-
-// Returns an error message if the file type or size is not allowed
-function validateFile(f: File): string {
-  if (!/\.(pdf|docx?|xlsx?|jpe?g|png)$/i.test(f.name)) {
-    return 'Only PDF, DOC, DOCX, XLS, XLSX, JPG or PNG files are allowed'
-  }
-  if (f.size > MAX_MB * 1024 * 1024) return `File size must be ${MAX_MB}MB or less`
-  return ''
 }
 
 /* ---------- Styles ---------- */
@@ -247,11 +243,11 @@ function Body({
 
   const clearErr = (k: string) => setErrors((p) => ({ ...p, [k]: '' }))
 
-  /* File select / drop */
+  /* File select / drop (rules come from the schema file) */
   function pickFile(list: FileList | null) {
     const f = list?.[0]
     if (!f) return
-    const msg = validateFile(f)
+    const msg = validateSocietyDocumentFile(f)
     if (msg) {
       setErrors((p) => ({ ...p, file: msg }))
       return
@@ -270,17 +266,32 @@ function Body({
     if (!e.currentTarget.contains(e.relatedTarget as Node | null)) setDragOver(false)
   }
 
-  // Validate all fields
+  // Validate all fields using the zod schema (+ the attached file)
   function validate() {
     const err: Record<string, string> = {}
-    if (!name.trim()) err.name = 'Document name is required'
-    else if (name.trim().length < 3) err.name = 'Document name must be at least 3 characters'
-    if (!category) err.category = 'Please select a category'
-    if (!file) err.file = 'Please select a document to upload'
-    if (documentDate && documentDate > todayISO()) err.documentDate = 'Date cannot be in the future'
-    if (documentDate && expiryDate && expiryDate < documentDate) {
-      err.expiryDate = 'Expiry date must be after the document date'
+
+    // The schema calls this field "title", this modal calls it "name"
+    const result = societyDocumentSchema.safeParse({
+      title: name,
+      category,
+      description,
+      linkType,
+      linkedRecord,
+      documentDate,
+      expiryDate,
+    })
+    if (!result.success) {
+      // Keep only the first error message for each field
+      for (const issue of result.error.issues) {
+        const raw = String(issue.path[0] ?? '')
+        const key = raw === 'title' ? 'name' : raw
+        if (key && !err[key]) err[key] = issue.message
+      }
     }
+
+    // File is required (an existing file error is kept as it is)
+    if (!file) err.file = errors.file || 'Please select a document to upload'
+
     setErrors(err)
     return Object.keys(err).length === 0
   }
@@ -389,15 +400,16 @@ function Body({
                 />
               </Field>
 
-              <Field label="Description (optional)" htmlFor={id('desc')}>
+              <Field label="Description (optional)" htmlFor={id('desc')} error={errors.description}>
                 <textarea
                   id={id('desc')}
                   rows={3}
                   maxLength={MAX_DESC}
                   value={description}
-                  onChange={(e) => setDescription(e.target.value)}
+                  onChange={(e) => { setDescription(e.target.value); clearErr('description') }}
+                  aria-invalid={!!errors.description || undefined}
                   placeholder="Add a short description about the document"
-                  className={`${inputCls()} resize-none ${noScrollbar}`}
+                  className={`${inputCls(!!errors.description)} resize-none ${noScrollbar}`}
                 />
                 <p className="mt-1 text-right text-[9px] text-slate-500">
                   {description.length}/{MAX_DESC}
@@ -480,7 +492,7 @@ function Body({
                   </div>
                   <button
                     type="button"
-                    onClick={() => setFile(null)}
+                    onClick={() => { setFile(null); clearErr('file') }}
                     aria-label="Remove file"
                     className="cursor-pointer text-slate-400 hover:text-red-400"
                   >

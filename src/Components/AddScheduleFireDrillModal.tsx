@@ -6,6 +6,7 @@ import { AnimatePresence, motion } from 'framer-motion'
 import {
   X, Flame, CalendarDays, Clock, MapPin, User, CalendarPlus, ClipboardList,
 } from 'lucide-react'
+import { fireDrillSchema } from '@/lib/validations/fireDrill.schema'
 
 // Form value types
 
@@ -121,15 +122,18 @@ function Body({
     },
   })
 
-  // Simple validation (all four fields are required)
+  // Validation comes from lib/validations/fireDrill.schema.ts
   function validate() {
+    const result = fireDrillSchema.safeParse(v)
     const err: Record<string, string> = {}
-    if (!v.date) err.date = 'Date is required'
-    if (!v.time) err.time = 'Time is required'
-    if (!v.location.trim()) err.location = 'Location / towers is required'
-    if (!v.coordinator.trim()) err.coordinator = 'Coordinator is required'
+    if (!result.success) {
+      for (const issue of result.error.issues) {
+        const key = String(issue.path[0])
+        if (!err[key]) err[key] = issue.message
+      }
+    }
     setErrors(err)
-    return Object.keys(err).length === 0
+    return result.success
   }
 
   function submit(ev: React.FormEvent<HTMLFormElement>) {

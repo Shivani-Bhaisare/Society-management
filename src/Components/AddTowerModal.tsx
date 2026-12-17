@@ -6,6 +6,7 @@ import { AnimatePresence, motion } from 'framer-motion'
 import {
   X, Building2, Hash, Layers, ChevronDown, CircleCheck, FileText, StickyNote, ListPlus,
 } from 'lucide-react'
+import { addTowerSchema } from '@/lib/validations/addTower.schema'
 
 /* ---------- Config ---------- */
 
@@ -140,15 +141,18 @@ function Body({
     },
   })
 
-  // Name, code and floors are required
+  // Validation comes from lib/validations/addTower.schema.ts
   function validate() {
+    const result = addTowerSchema.safeParse(v)
     const err: Record<string, string> = {}
-    if (!v.name.trim()) err.name = 'Tower / Block name is required'
-    if (!v.code.trim()) err.code = 'Tower / Block code is required'
-    const floors = Number(v.floors)
-    if (!Number.isInteger(floors) || floors < 1) err.floors = 'Enter a valid number of floors'
+    if (!result.success) {
+      for (const issue of result.error.issues) {
+        const key = String(issue.path[0])
+        if (!err[key]) err[key] = issue.message
+      }
+    }
     setErrors(err)
-    return Object.keys(err).length === 0
+    return result.success
   }
 
   function submit(ev: React.FormEvent<HTMLFormElement>) {

@@ -1,4 +1,3 @@
-// File: Components/AddNewResidentModal.tsx
 'use client'
 
 import { useEffect, useMemo, useState } from 'react'
@@ -17,6 +16,7 @@ import {
   CalendarDays, Car, ParkingCircle, ChevronDown, Trash2, UserPlus,
   ClipboardList, MapPin, Contact, Pencil, Save,
 } from 'lucide-react'
+import { residentSchema } from '@/lib/validations/addResident.schema'
 
 /* ---------- Config ---------- */
 
@@ -274,30 +274,29 @@ function Body({
   })
 
   // Update one field of one vehicle
-  const setVehicle = (index: number, key: keyof VehicleForm, value: string) =>
+  const setVehicle = (index: number, key: keyof VehicleForm, value: string) => {
     setVehicles((p) => p.map((x, i) => (i === index ? { ...x, [key]: value } : x)))
+    setErrors((p) => ({ ...p, [`vehicles.${index}.${key}`]: '' }))
+  }
 
   const addVehicle = () => setVehicles((p) => [...p, { ...EMPTY_VEHICLE }])
-  const removeVehicle = (index: number) =>
+  const removeVehicle = (index: number) => {
     setVehicles((p) => p.filter((_, i) => i !== index))
+    setErrors((p) => Object.fromEntries(Object.entries(p).filter(([k]) => !k.startsWith('vehicles.'))))
+  }
 
-  // Basic validation
+  // Validation comes from lib/validations/addResident.schema.ts
   function validate() {
+    const result = residentSchema.safeParse({ ...v, vehicles })
     const err: Record<string, string> = {}
-
-    if (!v.name.trim()) err.name = 'Full name is required'
-    if (!v.mobile.trim()) err.mobile = 'Mobile number is required'
-    else if (digits(v.mobile).length < 10) err.mobile = 'Enter a valid mobile number'
-    if (v.email && !/^\S+@\S+\.\S+$/.test(v.email)) err.email = 'Enter a valid email'
-    if (!v.tower) err.tower = 'Select a tower'
-    if (!v.floor) err.floor = 'Select a floor'
-    if (!v.unit) err.unit = 'Select a flat / unit'
-    if (v.household && Number(v.household) < 0) err.household = 'Enter a valid number'
-    if (v.emergencyPhone && digits(v.emergencyPhone).length < 10)
-      err.emergencyPhone = 'Enter a valid phone number'
-
+    if (!result.success) {
+      for (const issue of result.error.issues) {
+        const key = issue.path.join('.') // e.g. "name" or "vehicles.0.registration"
+        if (!err[key]) err[key] = issue.message
+      }
+    }
     setErrors(err)
-    return Object.keys(err).length === 0
+    return result.success
   }
 
   function submit(ev: FormEvent) {
@@ -396,8 +395,8 @@ function Body({
                 <IconInput icon={Mail} type="email" {...bind('email')} error={!!errors.email} />
               </Field>
 
-              <Field label="Occupation">
-                <IconInput icon={Briefcase} {...bind('occupation')} />
+              <Field label="Occupation" error={errors.occupation}>
+                <IconInput icon={Briefcase} {...bind('occupation')} error={!!errors.occupation} />
               </Field>
             </div>
 
@@ -467,8 +466,8 @@ function Body({
                 />
               </Field>
 
-              <Field label="Emergency Contact Name">
-                <IconInput icon={User} {...bind('emergencyName')} />
+              <Field label="Emergency Contact Name" error={errors.emergencyName}>
+                <IconInput icon={User} {...bind('emergencyName')} error={!!errors.emergencyName} />
               </Field>
 
               <Field label="Emergency Contact Phone" error={errors.emergencyPhone}>
@@ -508,25 +507,28 @@ function Body({
                   )}
 
                   <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-                    <Field label="Vehicle Registration">
+                    <Field label="Vehicle Registration" error={errors[`vehicles.${i}.registration`]}>
                       <IconInput
                         icon={Car}
                         value={x.registration}
                         onChange={(e) => setVehicle(i, 'registration', e.target.value)}
+                        error={!!errors[`vehicles.${i}.registration`]}
                       />
                     </Field>
-                    <Field label="Vehicle Model">
+                    <Field label="Vehicle Model" error={errors[`vehicles.${i}.model`]}>
                       <IconInput
                         icon={Car}
                         value={x.model}
                         onChange={(e) => setVehicle(i, 'model', e.target.value)}
+                        error={!!errors[`vehicles.${i}.model`]}
                       />
                     </Field>
-                    <Field label="Parking Slot">
+                    <Field label="Parking Slot" error={errors[`vehicles.${i}.parkingSlot`]}>
                       <IconInput
                         icon={ParkingCircle}
                         value={x.parkingSlot}
                         onChange={(e) => setVehicle(i, 'parkingSlot', e.target.value)}
+                        error={!!errors[`vehicles.${i}.parkingSlot`]}
                       />
                     </Field>
                   </div>

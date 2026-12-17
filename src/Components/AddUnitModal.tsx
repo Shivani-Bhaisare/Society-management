@@ -1,11 +1,12 @@
 'use client'
 
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { AnimatePresence, motion } from 'framer-motion'
 import {
   X, House, Building2, Layers, Hash, ChevronDown, MapPin, ClipboardList, Ruler, Plus,
 } from 'lucide-react'
+import { addUnitSchema } from '@/lib/validations/addUnit.schema'
 
 /* ---------- Config ---------- */
 
@@ -62,7 +63,8 @@ function Field({
   children: React.ReactNode
 }) {
   return (
-    <div className={`min-w-0 ${className}`}>
+    // data-invalid is used to scroll to the first error on submit
+    <div className={`min-w-0 ${className}`} data-invalid={error ? 'true' : undefined}>
       <label className="mb-1 block text-[10px] text-slate-400 sm:text-[11px]">{label}</label>
       {children}
       {error && <p className="mt-1 text-[9px] text-red-400 sm:text-[10px]">{error}</p>}
@@ -161,6 +163,8 @@ function Body({
 }) {
   const [v, setV] = useState<UnitValues>(INITIAL)
   const [errors, setErrors] = useState<Record<string, string>>({})
+  // Scroll container ref (used to jump to the first error)
+  const bodyRef = useRef<HTMLDivElement>(null)
 
   // Lock background page scroll while the drawer is open + close on Esc
   useEffect(() => {
@@ -187,21 +191,39 @@ function Body({
     onChange: (e: React.ChangeEvent<HTMLInputElement | HTMLSelectElement>) => {
       const val = e.target.value
       setV((p) => ({ ...p, [k]: val }))
-      setErrors((p) => ({ ...p, [k]: '' }))
+      // Built-up error depends on carpet area, so clear both when carpet changes
+      setErrors((p) => ({
+        ...p,
+        [k]: '',
+        ...(k === 'carpetArea' ? { builtUpArea: '' } : {}),
+      }))
     },
   })
 
-  // Tower, floor, unit number and flat type are needed. Areas are optional but must be positive numbers
+  // Validate the form using the zod schema
   function validate() {
     const err: Record<string, string> = {}
-    if (!v.tower) err.tower = 'Please select a tower / block'
-    if (!v.floor) err.floor = 'Please select a floor'
-    if (!v.number.trim()) err.number = 'Unit / flat number is required'
-    if (!v.flatType) err.flatType = 'Please select a flat type'
-    const badArea = (x: string) => x !== '' && (Number.isNaN(Number(x)) || Number(x) <= 0)
-    if (badArea(v.carpetArea)) err.carpetArea = 'Enter a valid area'
-    if (badArea(v.builtUpArea)) err.builtUpArea = 'Enter a valid area'
+
+    const result = addUnitSchema.safeParse(v)
+    if (!result.success) {
+      // Keep only the first error message for each field
+      for (const issue of result.error.issues) {
+        const key = String(issue.path[0] ?? '')
+        if (key && !err[key]) err[key] = issue.message
+      }
+    }
+
     setErrors(err)
+
+    // Scroll to the first field with an error
+    if (Object.keys(err).length > 0) {
+      requestAnimationFrame(() => {
+        bodyRef.current
+          ?.querySelector('[data-invalid="true"]')
+          ?.scrollIntoView({ behavior: 'smooth', block: 'center' })
+      })
+    }
+
     return Object.keys(err).length === 0
   }
 
@@ -215,8 +237,8 @@ function Body({
       floor: v.floor,
       number: v.number.trim(),
       flatType: v.flatType,
-      carpetArea: v.carpetArea ? Number(v.carpetArea) : 0,
-      builtUpArea: v.builtUpArea ? Number(v.builtUpArea) : 0,
+      carpetArea: v.carpetArea.trim() ? Number(v.carpetArea.trim()) : 0,
+      builtUpArea: v.builtUpArea.trim() ? Number(v.builtUpArea.trim()) : 0,
     })
     onClose()
   }
@@ -267,6 +289,7 @@ function Body({
 
         {/* Body: scrolls without a visible scrollbar */}
         <div
+          ref={bodyRef}
           className={`mt-2 min-h-0 flex-1 overflow-y-auto overscroll-contain px-3.5 text-white sm:px-4 lg:px-5 ${noScrollbar}`}
         >
           <div className="rounded-xl border border-[#272D39] p-3 sm:p-3.5 lg:p-4">

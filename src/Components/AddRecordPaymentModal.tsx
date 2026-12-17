@@ -13,6 +13,7 @@ import { AnimatePresence, motion } from 'framer-motion'
 import {
   X, Wallet, User, Home, IndianRupee, CreditCard, FileText, ChevronDown, Save,
 } from 'lucide-react'
+import { recordPaymentSchema } from '@/lib/validations/recordPayment.schema'
 
 /* ---------- Config ---------- */
 
@@ -152,17 +153,18 @@ function Body({
     }
   }, [onClose])
 
-  // Simple validation (all fields are required)
+  // Validation comes from lib/validations/recordPayment.schema.ts
   function validate() {
+    const result = recordPaymentSchema(methods).safeParse({ payer, unit, amount, method, invoice })
     const err: Record<string, string> = {}
-    if (!payer.trim()) err.payer = 'Payer name is required'
-    if (!unit.trim()) err.unit = 'Unit is required'
-    if (!amount.trim()) err.amount = 'Amount is required'
-    else if (Number(amount) <= 0) err.amount = 'Enter a valid amount'
-    if (!method) err.method = 'Select a payment method'
-    if (!invoice.trim()) err.invoice = 'Invoice number is required'
+    if (!result.success) {
+      for (const issue of result.error.issues) {
+        const key = String(issue.path[0])
+        if (!err[key]) err[key] = issue.message
+      }
+    }
     setErrors(err)
-    return Object.keys(err).length === 0
+    return result.success
   }
 
   function submit(ev: FormEvent) {

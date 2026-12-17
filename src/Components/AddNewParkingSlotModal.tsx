@@ -4,6 +4,7 @@ import { useEffect, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { AnimatePresence, motion } from 'framer-motion'
 import { X, ParkingSquare, ClipboardList, Hash, Save } from 'lucide-react'
+import { parkingSlotSchema } from '@/lib/validations/parkingSlot.schema'
 
 // Config
 
@@ -196,16 +197,18 @@ function Body({
     },
   })
 
-  // Simple validation (size and remarks are optional)
+  // Validation comes from lib/validations/parkingSlot.schema.ts
   function validate() {
+    const result = parkingSlotSchema.safeParse(v)
     const err: Record<string, string> = {}
-    if (!v.slotId.trim()) err.slotId = 'Parking slot ID is required'
-    if (!v.type) err.type = 'Select a parking type'
-    if (!v.level) err.level = 'Select a parking level'
-    if (!v.tower) err.tower = 'Select a tower / block'
-    if (!v.location.trim()) err.location = 'Slot location is required'
+    if (!result.success) {
+      for (const issue of result.error.issues) {
+        const key = String(issue.path[0])
+        if (!err[key]) err[key] = issue.message
+      }
+    }
     setErrors(err)
-    return Object.keys(err).length === 0
+    return result.success
   }
 
   function submit(ev: React.FormEvent<HTMLFormElement>) {
@@ -323,7 +326,7 @@ function Body({
                 />
               </Field>
 
-              <Field label="Slot Size (optional)">
+              <Field label="Slot Size (optional)" error={errors.size}>
                 <input
                   {...bind('size')}
                   className={inputCls()}
@@ -357,7 +360,7 @@ function Body({
 
             {/* Remarks: full width textarea */}
             <div className="mt-3">
-              <Field label="Remarks">
+              <Field label="Remarks" error={errors.remarks}>
                 <textarea
                   {...bind('remarks')}
                   rows={3}
