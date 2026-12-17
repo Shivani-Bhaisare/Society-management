@@ -1,12 +1,14 @@
+// File: AddCreatePollModal.tsx
 'use client'
 
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { AnimatePresence, motion } from 'framer-motion'
 import {
   X, Vote, FileText, Users, Settings2, CalendarClock, CalendarDays,
   ListChecks, CircleCheck, EyeOff, Plus, Trash2, Save, Send, Type,
 } from 'lucide-react'
+import { createPollSchema } from '@/lib/validations/createPoll.schema'
 
 // Config
 
@@ -74,7 +76,8 @@ function Field({
   children: React.ReactNode
 }) {
   return (
-    <div className={`min-w-0 ${className}`}>
+    // data-invalid is used to scroll to the first error on submit
+    <div className={`min-w-0 ${className}`} data-invalid={error ? 'true' : undefined}>
       <label className="mb-1 block text-[10px] text-slate-400 sm:text-[11px]">
         {label}
       </label>
@@ -249,6 +252,8 @@ function Body({
     initial?.options?.length ? initial.options : ['', ''],
   )
   const [errors, setErrors] = useState<Record<string, string>>({})
+  // Scroll container ref (used to jump to the first error)
+  const bodyRef = useRef<HTMLDivElement>(null)
 
   const isMultiple = votingType === 'Multiple Choice'
 
@@ -279,7 +284,12 @@ function Body({
     ) => {
       const val = e.target.value
       setV((p) => ({ ...p, [k]: val }))
-      setErrors((p) => ({ ...p, [k]: '' }))
+      // When start changes, the end error may no longer be valid, so clear both
+      setErrors((p) => ({
+        ...p,
+        [k]: '',
+        ...(k === 'startAt' ? { endAt: '' } : {}),
+      }))
     },
   })
 
@@ -292,20 +302,41 @@ function Body({
   const removeOption = (i: number) =>
     setOptions((p) => (p.length > 2 ? p.filter((_, idx) => idx !== i) : p))
 
-  // Simple validation (draft needs a title, publish needs everything)
+  // Validate the form using the zod schema (draft needs a title, publish needs everything)
   function validate(action: 'draft' | 'publish') {
     const err: Record<string, string> = {}
-    if (!v.title.trim()) err.title = 'Poll title is required'
-    if (action === 'publish') {
-      if (!v.question.trim()) err.question = 'Question is required'
-      if (isMultiple && options.filter((o) => o.trim()).length < 2)
-        err.options = 'Add at least 2 options'
-      if (!v.startAt) err.startAt = 'Start date and time is required'
-      if (!v.endAt) err.endAt = 'End date and time is required'
-      else if (v.startAt && v.endAt <= v.startAt)
-        err.endAt = 'End must be after start'
+
+    const result = createPollSchema.safeParse({
+      title: v.title,
+      category: v.category,
+      votingType,
+      audience,
+      question: v.question,
+      isMultiple,
+      options: isMultiple ? options : [],
+      startAt: v.startAt,
+      endAt: v.endAt,
+      action,
+    })
+    if (!result.success) {
+      // Keep only the first error message for each field
+      for (const issue of result.error.issues) {
+        const key = String(issue.path[0] ?? '')
+        if (key && !err[key]) err[key] = issue.message
+      }
     }
+
     setErrors(err)
+
+    // Scroll to the first field with an error
+    if (Object.keys(err).length > 0) {
+      requestAnimationFrame(() => {
+        bodyRef.current
+          ?.querySelector('[data-invalid="true"]')
+          ?.scrollIntoView({ behavior: 'smooth', block: 'center' })
+      })
+    }
+
     return Object.keys(err).length === 0
   }
 
@@ -314,6 +345,8 @@ function Body({
     // TODO: add API call here (update when editing, create otherwise)
     onSave?.({
       ...v,
+      title: v.title.trim(),
+      question: v.question.trim(),
       id: initial?.id ?? Date.now(),
       votingType,
       audience,
@@ -377,7 +410,10 @@ function Body({
         </div>
 
         {/* Scrollable body (scrollbar hidden) */}
-        <div className={`mt-2 min-h-0 flex-1 overflow-y-auto overscroll-contain px-3.5 text-white sm:px-4 lg:px-5 ${noScrollbar}`}>
+        <div
+          ref={bodyRef}
+          className={`mt-2 min-h-0 flex-1 overflow-y-auto overscroll-contain px-3.5 text-white sm:px-4 lg:px-5 ${noScrollbar}`}
+        >
           <div className="rounded-xl border border-[#272D39] p-3 sm:p-3.5 lg:p-4">
             {/* Section 1: basic details */}
             <SectionHead

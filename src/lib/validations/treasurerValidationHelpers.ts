@@ -1,5 +1,3 @@
-/* ---------- Shared helpers for the treasurer form schemas ---------- */
-
 // Checks that "yyyy-mm-dd" is a real calendar date (e.g. rejects 2025-02-31)
 export const isRealDate = (v: string) => {
   const [y, m, d] = v.split('-').map(Number)

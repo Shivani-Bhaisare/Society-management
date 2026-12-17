@@ -1,11 +1,13 @@
+// File: AddAssignCleaningTaskModal.tsx
 'use client'
 
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { AnimatePresence, motion } from 'framer-motion'
 import {
   X, ClipboardList, Camera, CalendarDays, Clock, Save, ListTodo,
 } from 'lucide-react'
+import { cleaningTaskSchema } from '@/lib/validations/cleaningTask.schema'
 
 // Config
 
@@ -104,7 +106,8 @@ function Field({
   children: React.ReactNode
 }) {
   return (
-    <div className={`min-w-0 ${className}`}>
+    // data-invalid is used to scroll to the first error on submit
+    <div className={`min-w-0 ${className}`} data-invalid={error ? 'true' : undefined}>
       <label className="mb-1 block text-[10px] text-slate-400 sm:text-[11px]">
         {label}
         {optional && <span className="text-slate-500"> (optional)</span>}
@@ -237,6 +240,8 @@ function Body({
 }) {
   const [v, setV] = useState<TaskValues>(INITIAL)
   const [errors, setErrors] = useState<Record<string, string>>({})
+  // Scroll container ref (used to jump to the first error)
+  const bodyRef = useRef<HTMLDivElement>(null)
 
   // Lock background page scroll while the drawer is open + close on Esc
   useEffect(() => {
@@ -265,7 +270,12 @@ function Body({
     ) => {
       const val = e.target.value
       setV((p) => ({ ...p, [k]: val }))
-      setErrors((p) => ({ ...p, [k]: '' }))
+      // When start time changes, the due time error may no longer be valid, so clear both
+      setErrors((p) => ({
+        ...p,
+        [k]: '',
+        ...(k === 'startTime' ? { dueTime: '' } : {}),
+      }))
     },
   })
 
@@ -276,19 +286,30 @@ function Body({
     setErrors((p) => ({ ...p, tower: '', area: '' }))
   }
 
-  // Simple validation for the required fields
+  // Validate the form using the zod schema
   function validate() {
     const err: Record<string, string> = {}
-    if (!v.title.trim()) err.title = 'Task title is required'
-    if (!v.category) err.category = 'Please select a category'
-    if (!v.staff) err.staff = 'Please select a staff member'
-    if (!v.tower) err.tower = 'Please select a tower'
-    if (!v.area) err.area = 'Please select a floor / area'
-    if (!v.date) err.date = 'Scheduled date is required'
-    if (v.startTime && v.dueTime && v.dueTime < v.startTime) {
-      err.dueTime = 'Due time must be after start time'
+
+    const result = cleaningTaskSchema.safeParse(v)
+    if (!result.success) {
+      // Keep only the first error message for each field
+      for (const issue of result.error.issues) {
+        const key = String(issue.path[0] ?? '')
+        if (key && !err[key]) err[key] = issue.message
+      }
     }
+
     setErrors(err)
+
+    // Scroll to the first field with an error
+    if (Object.keys(err).length > 0) {
+      requestAnimationFrame(() => {
+        bodyRef.current
+          ?.querySelector('[data-invalid="true"]')
+          ?.scrollIntoView({ behavior: 'smooth', block: 'center' })
+      })
+    }
+
     return Object.keys(err).length === 0
   }
 
@@ -366,7 +387,10 @@ function Body({
         </div>
 
         {/* Scrollable body (scrollbar hidden) */}
-        <div className={`mt-2 min-h-0 flex-1 overflow-y-auto overscroll-contain px-3.5 text-white sm:px-4 lg:px-5 ${noScrollbar}`}>
+        <div
+          ref={bodyRef}
+          className={`mt-2 min-h-0 flex-1 overflow-y-auto overscroll-contain px-3.5 text-white sm:px-4 lg:px-5 ${noScrollbar}`}
+        >
           <div className="rounded-xl border border-[#272D39] p-3 sm:p-3.5 lg:p-4">
             {/* Section: task details */}
             <SectionHead

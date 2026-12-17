@@ -52,6 +52,11 @@ const item: Variants = {
   },
 };
 
+/* ---------- Pagination (ADDED, same as committee page) ---------- */
+
+const PAGE_SIZE = 10; // 10 complaints per page, the 11th goes to the next page
+const MAX_PAGE_BUTTONS = 10; // at most 10 page number buttons at a time
+
 /* ---------- Data (replace with API data later) ---------- */
 
 // Stat cards show API totals (the table only holds the current page's data)
@@ -645,6 +650,9 @@ export default function ComplaintsPage() {
   const [removed, setRemoved] = useState(0); // how many complaints were deleted
   const [showComplaintModal, setShowComplaintModal] = useState(false);
 
+  // ADDED: current page number
+  const [page, setPage] = useState(1);
+
   // Complaint open in the View / Edit / Delete popup (null = closed)
   const [viewing, setViewing] = useState<Complaint | null>(null);
   const [editing, setEditing] = useState<Complaint | null>(null);
@@ -711,7 +719,7 @@ export default function ComplaintsPage() {
   const activeCategory =
     category === "All" || categories.includes(category) ? category : "All";
 
-  // Total shown in the stat card and pagination (grows on add, shrinks on delete)
+  // Total shown in the stat card (grows on add, shrinks on delete)
   const total = BASE_TOTAL + added - removed;
 
   // Stat cards (Total and Open increase when a new complaint is added)
@@ -812,6 +820,35 @@ export default function ComplaintsPage() {
     );
   }, [items, q, status, activeCategory, tower, priority]);
 
+  // ADDED: total pages from the filtered data (10 rows fill one page, the rest moves to the next)
+  const totalPages = Math.max(1, Math.ceil(list.length / PAGE_SIZE));
+
+  // ADDED: keep the current page valid when the list gets shorter (delete / filter / API refresh)
+  useEffect(() => {
+    if (page > totalPages) setPage(totalPages);
+  }, [page, totalPages]);
+
+  // ADDED: only the 10 rows of the current page
+  const pageRows = list.slice((page - 1) * PAGE_SIZE, page * PAGE_SIZE);
+
+  // ADDED: page number buttons, at most 10 at a time, moving with the current page
+  const firstBtn = Math.max(
+    1,
+    Math.min(
+      page - Math.floor(MAX_PAGE_BUTTONS / 2),
+      totalPages - MAX_PAGE_BUTTONS + 1,
+    ),
+  );
+  const lastBtn = Math.min(totalPages, firstBtn + MAX_PAGE_BUTTONS - 1);
+  const pages = Array.from(
+    { length: lastBtn - firstBtn + 1 },
+    (_, i) => firstBtn + i,
+  );
+
+  // ADDED: "Showing X-Y of Z" numbers
+  const start = list.length ? (page - 1) * PAGE_SIZE + 1 : 0;
+  const end = Math.min(page * PAGE_SIZE, list.length);
+
   // Clear every filter
   const reset = () => {
     setQ("");
@@ -819,6 +856,7 @@ export default function ComplaintsPage() {
     setCategory("All");
     setTower("All");
     setPriority("All");
+    setPage(1);
   };
 
   return (
@@ -896,32 +934,47 @@ export default function ComplaintsPage() {
           <Search className="pointer-events-none absolute left-3 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-slate-500" />
           <input
             value={q}
-            onChange={(e) => setQ(e.target.value)}
+            onChange={(e) => {
+              setQ(e.target.value);
+              setPage(1);
+            }}
             placeholder="Search complaints..."
             className={`${field} pl-9`}
           />
         </div>
         <Select
           value={status}
-          onChange={setStatus}
+          onChange={(v) => {
+            setStatus(v);
+            setPage(1);
+          }}
           all="All Status"
           options={statuses}
         />
         <Select
           value={activeCategory}
-          onChange={setCategory}
+          onChange={(v) => {
+            setCategory(v);
+            setPage(1);
+          }}
           all="All Category"
           options={categories}
         />
         <Select
           value={tower}
-          onChange={setTower}
+          onChange={(v) => {
+            setTower(v);
+            setPage(1);
+          }}
           all="All Tower"
           options={towers}
         />
         <Select
           value={priority}
-          onChange={setPriority}
+          onChange={(v) => {
+            setPriority(v);
+            setPage(1);
+          }}
           all="All Priority"
           options={priorities}
         />
@@ -965,7 +1018,8 @@ export default function ComplaintsPage() {
                 </tr>
               </thead>
               <tbody>
-                {list.map((c, i) => {
+                {/* CHANGED: list.map -> pageRows.map (only the current page rows) */}
+                {pageRows.map((c, i) => {
                   const col = avatarColors[i % avatarColors.length];
                   return (
                     <tr key={c.id} className="hover:bg-white/[0.02]">
@@ -1040,36 +1094,43 @@ export default function ComplaintsPage() {
             </table>
           </div>
 
-          {/* Pagination */}
+          {/* ADDED: Pagination, 10 rows per page, pages grow with the data */}
           <div className="mt-4 flex flex-col items-center justify-between gap-3 text-[11px] text-slate-400 sm:flex-row">
             <span>
-              Showing {list.length ? `1-${list.length}` : 0} of {total}
+              Showing {start}-{end} of {list.length}
             </span>
-            <div className="flex items-center gap-1">
+            <div className="flex flex-wrap items-center justify-center gap-1">
               <button
                 type="button"
+                onClick={() => setPage((p) => Math.max(1, p - 1))}
+                disabled={page === 1}
                 aria-label="Previous page"
-                className="flex h-7 w-7 items-center justify-center rounded-md border border-[#272D39] hover:bg-white/5"
+                className="flex h-7 w-7 cursor-pointer items-center justify-center rounded-md border border-[#272D39] hover:bg-white/5 disabled:cursor-not-allowed disabled:opacity-40"
               >
                 <ChevronLeft className="h-3.5 w-3.5" />
               </button>
-              {[1, 2, 3].map((p) => (
+
+              {pages.map((p) => (
                 <button
                   key={p}
                   type="button"
-                  className={`h-7 w-7 rounded-md border text-[11px] ${
-                    p === 1
-                      ? "border-transparent bg-gradient-to-br from-[#6C63FF] to-[#4DA3FF] font-semibold text-white" // Active page: Figma gradient
+                  onClick={() => setPage(p)}
+                  className={`h-7 min-w-7 cursor-pointer rounded-md border px-1.5 text-[11px] ${
+                    p === page
+                      ? "border-transparent bg-linear-to-br from-[#6C63FF] to-[#4DA3FF] font-semibold text-white"
                       : "border-[#272D39] hover:bg-white/5"
                   }`}
                 >
                   {p}
                 </button>
               ))}
+
               <button
                 type="button"
+                onClick={() => setPage((p) => Math.min(totalPages, p + 1))}
+                disabled={page === totalPages}
                 aria-label="Next page"
-                className="flex h-7 w-7 items-center justify-center rounded-md border border-[#272D39] hover:bg-white/5"
+                className="flex h-7 w-7 cursor-pointer items-center justify-center rounded-md border border-[#272D39] hover:bg-white/5 disabled:cursor-not-allowed disabled:opacity-40"
               >
                 <ChevronRight className="h-3.5 w-3.5" />
               </button>

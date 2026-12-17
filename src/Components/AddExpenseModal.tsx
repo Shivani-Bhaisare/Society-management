@@ -1,11 +1,13 @@
+// File: AddExpenseModal.tsx
 'use client'
 
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { AnimatePresence, motion } from 'framer-motion'
 import {
   X, Receipt, Store, Tags, IndianRupee, UserRound, Save,
 } from 'lucide-react'
+import { addExpenseSchema } from '@/lib/validations/addExpense.schema'
 
 /* ---------- Config ---------- */
 
@@ -63,7 +65,8 @@ function Field({
   children: React.ReactNode
 }) {
   return (
-    <div className={`min-w-0 ${className}`}>
+    // data-invalid is used to scroll to the first error on submit
+    <div className={`min-w-0 ${className}`} data-invalid={error ? 'true' : undefined}>
       <label className="mb-1 block text-[10px] text-slate-400 sm:text-[11px]">
         {label}
       </label>
@@ -146,6 +149,8 @@ function Body({
 }) {
   const [v, setV] = useState<ExpenseValues>(INITIAL)
   const [errors, setErrors] = useState<Record<string, string>>({})
+  // Scroll container ref (used to jump to the first error)
+  const bodyRef = useRef<HTMLDivElement>(null)
 
   // Lock background page scroll while the drawer is open + close on Esc
   useEffect(() => {
@@ -186,15 +191,30 @@ function Body({
     setErrors((p) => ({ ...p, amount: '' }))
   }
 
-  // Simple validation (all fields are required)
+  // Validate the form using the zod schema (all fields are required)
   function validate() {
     const err: Record<string, string> = {}
-    if (!v.vendor.trim()) err.vendor = 'Vendor / description is required'
-    if (!v.category) err.category = 'Select a category'
-    if (!v.amount.trim()) err.amount = 'Amount is required'
-    else if (Number(v.amount) <= 0) err.amount = 'Amount must be greater than 0'
-    if (!v.requestedBy.trim()) err.requestedBy = 'Requested by is required'
+
+    const result = addExpenseSchema.safeParse(v)
+    if (!result.success) {
+      // Keep only the first error message for each field
+      for (const issue of result.error.issues) {
+        const key = String(issue.path[0] ?? '')
+        if (key && !err[key]) err[key] = issue.message
+      }
+    }
+
     setErrors(err)
+
+    // Scroll to the first field with an error
+    if (Object.keys(err).length > 0) {
+      requestAnimationFrame(() => {
+        bodyRef.current
+          ?.querySelector('[data-invalid="true"]')
+          ?.scrollIntoView({ behavior: 'smooth', block: 'center' })
+      })
+    }
+
     return Object.keys(err).length === 0
   }
 
@@ -205,6 +225,7 @@ function Body({
     onSave?.({
       ...v,
       vendor: v.vendor.trim(),
+      amount: v.amount.trim(),
       requestedBy: v.requestedBy.trim(),
       id: Date.now(),
     })
@@ -255,7 +276,10 @@ function Body({
         </div>
 
         {/* Scrollable body (scrollbar hidden) */}
-        <div className={`mt-2 min-h-0 flex-1 overflow-y-auto overscroll-contain px-3.5 text-white sm:px-4 lg:px-5 ${noScrollbar}`}>
+        <div
+          ref={bodyRef}
+          className={`mt-2 min-h-0 flex-1 overflow-y-auto overscroll-contain px-3.5 text-white sm:px-4 lg:px-5 ${noScrollbar}`}
+        >
           <div className="rounded-xl border border-[#272D39] p-3 sm:p-3.5 lg:p-4">
             {/* Vendor / Description: full width */}
             <Field label="Vendor / Description" error={errors.vendor}>

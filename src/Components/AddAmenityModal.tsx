@@ -1,3 +1,4 @@
+// File: AddAmenityModal.tsx
 'use client'
 
 import { useEffect, useRef, useState } from 'react'
@@ -6,6 +7,11 @@ import { AnimatePresence, motion } from 'framer-motion'
 import {
   X, Building2, ImagePlus, UploadCloud, Trash2, Clock, Info,
 } from 'lucide-react'
+import {
+  amenitySchema,
+  validateAmenityImage,
+  AMENITY_MAX_IMAGE_MB,
+} from '@/lib/validations/amenity.schema'
 
 // Config
 
@@ -14,8 +20,6 @@ const CATEGORIES = ['Social', 'Sports', 'Wellness', 'Recreation', 'Utility']
 const AVAILABILITY = ['Available', 'Unavailable', 'Under Maintenance']
 
 const BOOKING = ['Open for Booking', 'Approval Required', 'Closed']
-
-const MAX_IMAGE_MB = 5
 
 // Form value types
 type AmenityValues = {
@@ -69,7 +73,8 @@ function Field({
   children: React.ReactNode
 }) {
   return (
-    <div className={`min-w-0 ${className}`}>
+    // data-invalid is used to scroll to the first error on submit
+    <div className={`min-w-0 ${className}`} data-invalid={error ? 'true' : undefined}>
       <label className="mb-1 block text-[10px] text-slate-400 sm:text-[11px]">
         {label}
       </label>
@@ -140,6 +145,8 @@ function Body({
   const [preview, setPreview] = useState<string | null>(null)
   const [dragging, setDragging] = useState(false)
   const fileRef = useRef<HTMLInputElement>(null)
+  // Scroll container ref (used to jump to the first error)
+  const bodyRef = useRef<HTMLDivElement>(null)
 
   // Lock background page scroll while the drawer is open + close on Esc
   useEffect(() => {
@@ -179,38 +186,57 @@ function Body({
     ) => {
       const val = e.target.value
       setV((p) => ({ ...p, [k]: val }))
-      setErrors((p) => ({ ...p, [k]: '' }))
+      // When opening time changes, the closing time error may no longer be valid, so clear both
+      setErrors((p) => ({
+        ...p,
+        [k]: '',
+        ...(k === 'openingTime' ? { closingTime: '' } : {}),
+      }))
     },
   })
 
-  // Validate and store the picked / dropped image
+  // Validate and store the picked / dropped image (rules come from the schema file)
   function pickFile(file?: File | null) {
     if (!file) return
-    if (!file.type.startsWith('image/')) {
-      setErrors((p) => ({ ...p, image: 'Only image files are allowed' }))
-      return
-    }
-    if (file.size > MAX_IMAGE_MB * 1024 * 1024) {
-      setErrors((p) => ({ ...p, image: `Image must be under ${MAX_IMAGE_MB}MB` }))
+    const imageError = validateAmenityImage(file)
+    if (imageError) {
+      setErrors((p) => ({ ...p, image: imageError }))
       return
     }
     setErrors((p) => ({ ...p, image: '' }))
     setImage(file)
   }
 
-  // Simple validation (replace with a schema file later if needed)
+  // Remove the selected image and clear its error
+  function removeImage() {
+    setImage(null)
+    setErrors((p) => ({ ...p, image: '' }))
+  }
+
+  // Validate the form using the zod schema
   function validate() {
     const err: Record<string, string> = {}
-    if (!v.name.trim()) err.name = 'Amenity name is required'
-    if (!v.category) err.category = 'Select a category'
-    if (!v.location.trim()) err.location = 'Location is required'
-    if (!v.capacity.trim()) err.capacity = 'Capacity is required'
-    else if (Number(v.capacity) <= 0) err.capacity = 'Capacity must be greater than 0'
-    if (v.openingTime && v.closingTime && v.closingTime <= v.openingTime)
-      err.closingTime = 'Closing time must be after opening time'
-    if (!v.availability) err.availability = 'Select availability status'
-    if (!v.booking) err.booking = 'Select booking status'
+
+    const result = amenitySchema.safeParse(v)
+    if (!result.success) {
+      // Keep only the first error message for each field
+      for (const issue of result.error.issues) {
+        const key = String(issue.path[0] ?? '')
+        if (key && !err[key]) err[key] = issue.message
+      }
+    }
+
     setErrors(err)
+
+    // Scroll to the first field with an error
+    if (Object.keys(err).length > 0) {
+      requestAnimationFrame(() => {
+        bodyRef.current
+          ?.querySelector('[data-invalid="true"]')
+          ?.scrollIntoView({ behavior: 'smooth', block: 'center' })
+      })
+    }
+
     return Object.keys(err).length === 0
   }
 
@@ -218,7 +244,15 @@ function Body({
     ev.preventDefault()
     if (!validate()) return
     // TODO: add API call here
-    onSave?.({ ...v, id: Date.now(), image })
+    onSave?.({
+      ...v,
+      name: v.name.trim(),
+      location: v.location.trim(),
+      capacity: v.capacity.trim(),
+      description: v.description.trim(),
+      id: Date.now(),
+      image,
+    })
     onClose()
   }
 
@@ -266,7 +300,10 @@ function Body({
         </div>
 
         {/* Scrollable body (scrollbar hidden) */}
-        <div className={`mt-2 min-h-0 flex-1 overflow-y-auto overscroll-contain px-3.5 text-white sm:px-4 lg:px-5 ${noScrollbar}`}>
+        <div
+          ref={bodyRef}
+          className={`mt-2 min-h-0 flex-1 overflow-y-auto overscroll-contain px-3.5 text-white sm:px-4 lg:px-5 ${noScrollbar}`}
+        >
           <div className="rounded-xl border border-[#272D39] p-3 sm:p-3.5 lg:p-4">
             {/* Amenity name: full width */}
             <Field label="Amenity Name" error={errors.name}>
@@ -361,11 +398,11 @@ function Body({
 
             {/* Description */}
             <div className="mt-3">
-              <Field label="Description">
+              <Field label="Description" error={errors.description}>
                 <textarea
                   {...bind('description')}
                   rows={3}
-                  className={`${inputCls()} resize-none`}
+                  className={`${inputCls(!!errors.description)} resize-none`}
                   placeholder="Any Notes"
                 />
               </Field>
@@ -396,7 +433,7 @@ function Body({
                     />
                     <button
                       type="button"
-                      onClick={() => setImage(null)}
+                      onClick={removeImage}
                       aria-label="Remove image"
                       className="absolute right-2 top-2 cursor-pointer rounded-md bg-black/70 p-1.5 text-red-300 hover:bg-black/90"
                     >
@@ -418,9 +455,11 @@ function Body({
                       pickFile(e.dataTransfer.files?.[0])
                     }}
                     className={`flex cursor-pointer flex-col items-center justify-center gap-1.5 rounded-lg border border-dashed px-3 py-6 text-center transition-colors sm:py-8 ${
-                      dragging
-                        ? 'border-[#6C63FF] bg-[#6C63FF]/10'
-                        : 'border-[#272D39] bg-[#0B0E14] hover:border-[#6C63FF]/60'
+                      errors.image
+                        ? 'border-red-500/60 bg-[#0B0E14]'
+                        : dragging
+                          ? 'border-[#6C63FF] bg-[#6C63FF]/10'
+                          : 'border-[#272D39] bg-[#0B0E14] hover:border-[#6C63FF]/60'
                     }`}
                   >
                     <UploadCloud className="h-4 w-4 text-slate-300" />
@@ -430,7 +469,7 @@ function Body({
                     </p>
                     <p className="flex items-center gap-1 text-[9px] text-slate-500 sm:text-[10px]">
                       <ImagePlus className="h-3 w-3" />
-                      Image only, up to {MAX_IMAGE_MB}MB
+                      Image only, up to {AMENITY_MAX_IMAGE_MB}MB
                     </p>
                   </div>
                 )}

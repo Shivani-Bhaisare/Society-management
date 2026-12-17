@@ -6,6 +6,8 @@ import {
   Plus, Search, CalendarDays, ChevronDown, Users, UserCheck, Clock, UserX, MoreVertical,
   UserPlus, Package, Car, Briefcase, Truck,
   Eye, Trash2, CheckCircle2, LogIn, LogOut, X,
+  // ADDED: pagination arrows
+  ChevronLeft, ChevronRight,
   type LucideIcon,
 } from 'lucide-react'
 import { Card, Badge } from '@/Components/ui'
@@ -41,6 +43,11 @@ const item: Variants = {
 
 // Animated wrapper around Card: keeps the card filling the full grid cell height
 const cellClass = 'h-full [&>*]:h-full'
+
+/* ---------- Pagination (ADDED, same as committee page) ---------- */
+
+const PAGE_SIZE = 10 // 10 rows per page, the 11th goes to the next page
+const MAX_PAGE_BUTTONS = 10 // at most 10 page number buttons at a time
 
 /* ---------- Types ---------- */
 type Tone = 'green' | 'blue' | 'orange' | 'gray'
@@ -218,6 +225,83 @@ function Avatar({ src, name }: { src: string; name: string }) {
       height={32}
       className="h-8 w-8 shrink-0 rounded-full border border-[#272D39] object-cover"
     />
+  )
+}
+
+/* ---------- Pagination bar (ADDED, same design as committee page) ---------- */
+
+// Used under both tables. 10 rows per page, page buttons grow with the data (max 10 at a time)
+function Pagination({
+  page,
+  total,
+  onPage,
+}: {
+  page: number
+  total: number
+  onPage: (p: number) => void
+}) {
+  // Total pages from the data (10 rows fill one page, the rest moves to the next)
+  const totalPages = Math.max(1, Math.ceil(total / PAGE_SIZE))
+
+  // Keep the current page valid when the list gets shorter (delete / filter / API refresh)
+  useEffect(() => {
+    if (page > totalPages) onPage(totalPages)
+  }, [page, totalPages, onPage])
+
+  // Page number buttons, at most 10 at a time, moving with the current page
+  const firstBtn = Math.max(
+    1,
+    Math.min(page - Math.floor(MAX_PAGE_BUTTONS / 2), totalPages - MAX_PAGE_BUTTONS + 1),
+  )
+  const lastBtn = Math.min(totalPages, firstBtn + MAX_PAGE_BUTTONS - 1)
+  const pages = Array.from({ length: lastBtn - firstBtn + 1 }, (_, i) => firstBtn + i)
+
+  // "Showing X-Y of Z" numbers
+  const start = total ? (page - 1) * PAGE_SIZE + 1 : 0
+  const end = Math.min(page * PAGE_SIZE, total)
+
+  return (
+    <div className="mt-4 flex flex-col items-center justify-between gap-3 text-[11px] text-slate-400 sm:flex-row">
+      <span>
+        Showing {start}-{end} of {total}
+      </span>
+      <div className="flex flex-wrap items-center justify-center gap-1">
+        <button
+          type="button"
+          onClick={() => onPage(Math.max(1, page - 1))}
+          disabled={page === 1}
+          aria-label="Previous page"
+          className="flex h-7 w-7 cursor-pointer items-center justify-center rounded-md border border-[#272D39] hover:bg-white/5 disabled:cursor-not-allowed disabled:opacity-40"
+        >
+          <ChevronLeft className="h-3.5 w-3.5" />
+        </button>
+
+        {pages.map((p) => (
+          <button
+            key={p}
+            type="button"
+            onClick={() => onPage(p)}
+            className={`h-7 min-w-7 cursor-pointer rounded-md border px-1.5 text-[11px] ${
+              p === page
+                ? 'border-transparent bg-linear-to-br from-[#6C63FF] to-[#4DA3FF] font-semibold text-white'
+                : 'border-[#272D39] hover:bg-white/5'
+            }`}
+          >
+            {p}
+          </button>
+        ))}
+
+        <button
+          type="button"
+          onClick={() => onPage(Math.min(totalPages, page + 1))}
+          disabled={page === totalPages}
+          aria-label="Next page"
+          className="flex h-7 w-7 cursor-pointer items-center justify-center rounded-md border border-[#272D39] hover:bg-white/5 disabled:cursor-not-allowed disabled:opacity-40"
+        >
+          <ChevronRight className="h-3.5 w-3.5" />
+        </button>
+      </div>
+    </div>
   )
 }
 
@@ -506,6 +590,10 @@ export default function GateManagementPage() {
   const [range, setRange] = useState<Range>('Today')
   const [picked, setPicked] = useState('')
 
+  // ADDED: current page number of each table
+  const [activityPage, setActivityPage] = useState(1)
+  const [logPage, setLogPage] = useState(1)
+
   // Popup that is open (null = closed) + success message
   const [modal, setModal] = useState<ModalState>(null)
   const [toast, setToast] = useState('')
@@ -560,6 +648,12 @@ export default function GateManagementPage() {
   }, [menu, cal])
 
   const close = () => setModal(null)
+
+  // ADDED: go back to page 1 in both tables (used when the date filter changes)
+  const resetPages = () => {
+    setActivityPage(1)
+    setLogPage(1)
+  }
 
   // Open the modal (with a type)
   const openEntry = (t: EntryType = 'Visitor') => {
@@ -672,6 +766,10 @@ export default function GateManagementPage() {
   const activityList = useMemo(() => activity.filter((a) => inRange(a.date)), [activity, range, picked]) // eslint-disable-line react-hooks/exhaustive-deps
   const logList = useMemo(() => logs.filter((l) => inRange(l.date)), [logs, range, picked]) // eslint-disable-line react-hooks/exhaustive-deps
 
+  // ADDED: only the 10 rows of the current page of each table
+  const activityRows = activityList.slice((activityPage - 1) * PAGE_SIZE, activityPage * PAGE_SIZE)
+  const logRows = logList.slice((logPage - 1) * PAGE_SIZE, logPage * PAGE_SIZE)
+
   // Stat cards: demo numbers + new entries (remove this once the API is in place)
   const stats = useMemo(() => {
     const added = activity.filter((a) => a.isNew)
@@ -749,6 +847,7 @@ export default function GateManagementPage() {
             onChange={(e) => {
               setPicked('')
               setRange(e.target.value as Range)
+              resetPages()
             }}
             className="w-full appearance-none rounded-lg border border-[#272D39] bg-[#10131A] py-2 pl-3 pr-8 text-xs text-slate-300 focus:outline-none sm:w-36"
           >
@@ -840,7 +939,8 @@ export default function GateManagementPage() {
                   </tr>
                 </thead>
                 <tbody>
-                  {activityList.map((a) => (
+                  {/* CHANGED: activityList.map -> activityRows.map (only the current page rows) */}
+                  {activityRows.map((a) => (
                     <tr key={a.id} className="hover:bg-white/[0.02]">
                       <td className={td}>
                         <Avatar src={a.img} name={a.n} />
@@ -880,6 +980,9 @@ export default function GateManagementPage() {
                 </tbody>
               </table>
             </div>
+
+            {/* ADDED: Pagination, 10 rows per page, pages grow with the data */}
+            <Pagination page={activityPage} total={activityList.length} onPage={setActivityPage} />
           </Card>
         </motion.div>
 
@@ -938,7 +1041,8 @@ export default function GateManagementPage() {
                 </tr>
               </thead>
               <tbody>
-                {logList.map((l) => (
+                {/* CHANGED: logList.map -> logRows.map (only the current page rows) */}
+                {logRows.map((l) => (
                   <tr key={l.id} className="hover:bg-white/[0.02]">
                     <td className={`${td} text-slate-400`}>{l.time}</td>
                     <td className={`${td} font-medium`}>{l.n}</td>
@@ -960,6 +1064,9 @@ export default function GateManagementPage() {
               </tbody>
             </table>
           </div>
+
+          {/* ADDED: Pagination, 10 rows per page, pages grow with the data */}
+          <Pagination page={logPage} total={logList.length} onPage={setLogPage} />
         </Card>
       </motion.div>
 
@@ -978,6 +1085,7 @@ export default function GateManagementPage() {
               value={picked}
               onChange={(e) => {
                 setPicked(e.target.value)
+                resetPages()
                 if (e.target.value) setCal(null)
               }}
               className={`${field} scheme-dark`}
@@ -991,6 +1099,7 @@ export default function GateManagementPage() {
               type="button"
               onClick={() => {
                 setPicked('')
+                resetPages()
                 setCal(null)
               }}
               className="mt-2 w-full cursor-pointer rounded-lg border border-[#272D39] px-3 py-1.5 text-[11px] font-semibold text-slate-300 transition hover:bg-white/5 active:scale-95"

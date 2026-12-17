@@ -1,11 +1,16 @@
+// File: AddEmergencyContactModal.tsx
 'use client'
 
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { AnimatePresence, motion } from 'framer-motion'
 import {
   X, PhoneCall, Phone, Trash2, UserCheck, UserX, UserPlus, User, Briefcase,
 } from 'lucide-react'
+import {
+  emergencyContactSchema,
+  normalizeEmergencyPhone,
+} from '@/lib/validations/emergencyContact.schema'
 
 // Types
 
@@ -57,7 +62,8 @@ function Field({
   children: React.ReactNode
 }) {
   return (
-    <div className={`min-w-0 ${className}`}>
+    // data-invalid is used to scroll to the first error on submit
+    <div className={`min-w-0 ${className}`} data-invalid={error ? 'true' : undefined}>
       <label className="mb-1 block text-[10px] text-slate-400 sm:text-[11px]">
         {label}
       </label>
@@ -116,6 +122,8 @@ function Body({
   const [list, setList] = useState<EmergencyContact[]>(initial)
   const [v, setV] = useState<ContactValues>(INITIAL)
   const [errors, setErrors] = useState<Record<string, string>>({})
+  // Scroll container ref (used to jump to the first error)
+  const bodyRef = useRef<HTMLDivElement>(null)
 
   // Lock background page scroll while the drawer is open + close on Esc
   useEffect(() => {
@@ -159,14 +167,39 @@ function Body({
   // Remove a contact from the list
   const remove = (id: number) => update(list.filter((c) => c.id !== id))
 
-  // Simple validation
+  // Validate the form using the zod schema (+ duplicate phone check against the list)
   function validate() {
     const err: Record<string, string> = {}
-    if (!v.name.trim()) err.name = 'Name is required'
-    if (!v.phone.trim()) err.phone = 'Phone number is required'
-    else if (!/^\+?\d[\d\s]{2,14}$/.test(v.phone.trim()))
-      err.phone = 'Enter a valid phone number'
+
+    const result = emergencyContactSchema.safeParse(v)
+    if (!result.success) {
+      // Keep only the first error message for each field
+      for (const issue of result.error.issues) {
+        const key = String(issue.path[0] ?? '')
+        if (key && !err[key]) err[key] = issue.message
+      }
+    }
+
+    // Same phone number should not be added twice
+    if (!err.phone) {
+      const newPhone = normalizeEmergencyPhone(v.phone)
+      const exists = list.some(
+        (c) => normalizeEmergencyPhone(c.phone) === newPhone,
+      )
+      if (exists) err.phone = 'This phone number is already in the list'
+    }
+
     setErrors(err)
+
+    // Scroll to the first field with an error
+    if (Object.keys(err).length > 0) {
+      requestAnimationFrame(() => {
+        bodyRef.current
+          ?.querySelector('[data-invalid="true"]')
+          ?.scrollIntoView({ behavior: 'smooth', block: 'center' })
+      })
+    }
+
     return Object.keys(err).length === 0
   }
 
@@ -234,7 +267,10 @@ function Body({
         </div>
 
         {/* Scrollable body (scrollbar hidden) */}
-        <div className={`mt-2 min-h-0 flex-1 overflow-y-auto overscroll-contain px-3.5 text-white sm:px-4 lg:px-5 ${noScrollbar}`}>
+        <div
+          ref={bodyRef}
+          className={`mt-2 min-h-0 flex-1 overflow-y-auto overscroll-contain px-3.5 text-white sm:px-4 lg:px-5 ${noScrollbar}`}
+        >
           {/* Contacts list */}
           <div className="rounded-xl border border-[#272D39] p-2.5 sm:p-3">
             <div className="flex flex-col gap-2">

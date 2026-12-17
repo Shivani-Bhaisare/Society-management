@@ -1,12 +1,14 @@
+// File: AddCommitteeMemberModal.tsx
 'use client'
 
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { AnimatePresence, motion } from 'framer-motion'
 import {
   X, User, Home, Building2, Phone, Mail, Briefcase,
   CalendarDays, UserPlus, ListChecks, CircleCheck,
 } from 'lucide-react'
+import { committeeMemberSchema } from '@/lib/validations/committeeMember.schema'
 
 // Config
 
@@ -71,7 +73,8 @@ function Field({
   children: React.ReactNode
 }) {
   return (
-    <div className={`min-w-0 ${className}`}>
+    // data-invalid is used to scroll to the first error on submit
+    <div className={`min-w-0 ${className}`} data-invalid={error ? 'true' : undefined}>
       <label className="mb-1 block text-[10px] text-slate-400 sm:text-[11px]">
         {label}
       </label>
@@ -174,6 +177,8 @@ function Body({
   const [v, setV] = useState<MemberValues>(INITIAL)
   const [resp, setResp] = useState<string[]>([])
   const [errors, setErrors] = useState<Record<string, string>>({})
+  // Scroll container ref (used to jump to the first error)
+  const bodyRef = useRef<HTMLDivElement>(null)
 
   // Lock background page scroll while the drawer is open + close on Esc
   useEffect(() => {
@@ -202,7 +207,12 @@ function Body({
     ) => {
       const val = e.target.value
       setV((p) => ({ ...p, [k]: val }))
-      setErrors((p) => ({ ...p, [k]: '' }))
+      // When term start changes, the term end error may no longer be valid, so clear both
+      setErrors((p) => ({
+        ...p,
+        [k]: '',
+        ...(k === 'termStart' ? { termEnd: '' } : {}),
+      }))
     },
   })
 
@@ -210,20 +220,30 @@ function Body({
   const toggleResp = (r: string) =>
     setResp((p) => (p.includes(r) ? p.filter((x) => x !== r) : [...p, r]))
 
-  // Simple validation (replace with a schema file later if needed)
+  // Validate the form using the zod schema
   function validate() {
     const err: Record<string, string> = {}
-    if (!v.name.trim()) err.name = 'Name is required'
-    if (!v.unit.trim()) err.unit = 'Unit is required'
-    if (!v.phone.trim()) err.phone = 'Phone number is required'
-    else if (!/^\+?\d[\d\s]{8,14}$/.test(v.phone.trim()))
-      err.phone = 'Enter a valid phone number'
-    if (v.email.trim() && !/^\S+@\S+\.\S+$/.test(v.email.trim()))
-      err.email = 'Enter a valid email'
-    if (!v.designation) err.designation = 'Select a designation'
-    if (v.termStart && v.termEnd && v.termEnd < v.termStart)
-      err.termEnd = 'End date must be after start date'
+
+    const result = committeeMemberSchema.safeParse(v)
+    if (!result.success) {
+      // Keep only the first error message for each field
+      for (const issue of result.error.issues) {
+        const key = String(issue.path[0] ?? '')
+        if (key && !err[key]) err[key] = issue.message
+      }
+    }
+
     setErrors(err)
+
+    // Scroll to the first field with an error
+    if (Object.keys(err).length > 0) {
+      requestAnimationFrame(() => {
+        bodyRef.current
+          ?.querySelector('[data-invalid="true"]')
+          ?.scrollIntoView({ behavior: 'smooth', block: 'center' })
+      })
+    }
+
     return Object.keys(err).length === 0
   }
 
@@ -231,7 +251,15 @@ function Body({
     ev.preventDefault()
     if (!validate()) return
     // TODO: add API call here
-    onSave?.({ ...v, id: Date.now(), responsibilities: resp })
+    onSave?.({
+      ...v,
+      name: v.name.trim(),
+      unit: v.unit.trim(),
+      phone: v.phone.trim(),
+      email: v.email.trim(),
+      id: Date.now(),
+      responsibilities: resp,
+    })
     onClose()
   }
 
@@ -279,7 +307,10 @@ function Body({
         </div>
 
         {/* Scrollable body (scrollbar hidden) */}
-        <div className={`mt-2 min-h-0 flex-1 overflow-y-auto overscroll-contain px-3.5 text-white sm:px-4 lg:px-5 ${noScrollbar}`}>
+        <div
+          ref={bodyRef}
+          className={`mt-2 min-h-0 flex-1 overflow-y-auto overscroll-contain px-3.5 text-white sm:px-4 lg:px-5 ${noScrollbar}`}
+        >
           <div className="rounded-xl border border-[#272D39] p-3 sm:p-3.5 lg:p-4">
             {/* Section 1: member details */}
             <div className="mb-3 flex items-center gap-2.5">

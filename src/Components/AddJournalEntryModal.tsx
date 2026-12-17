@@ -4,6 +4,7 @@ import { useEffect, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { AnimatePresence, motion } from 'framer-motion'
 import { X, NotebookPen, FileText, IndianRupee, Landmark, Save } from 'lucide-react'
+import { journalEntrySchema } from '@/lib/validations/journalEntry.schema'
 
 /* ---------- Config ---------- */
 
@@ -183,18 +184,18 @@ function Body({
     setErrors((p) => ({ ...p, amount: '' }))
   }
 
-  // Simple validation (all fields are required)
+  // Validation comes from lib/validations/journalEntry.schema.ts
   function validate() {
+    const result = journalEntrySchema(ledgers).safeParse(v)
     const err: Record<string, string> = {}
-    if (!v.narration.trim()) err.narration = 'Narration is required'
-    if (!v.amount.trim()) err.amount = 'Amount is required'
-    else if (Number(v.amount) <= 0) err.amount = 'Amount must be greater than 0'
-    if (!v.debitLedger) err.debitLedger = 'Select a debit ledger'
-    if (!v.creditLedger) err.creditLedger = 'Select a credit ledger'
-    if (v.debitLedger && v.debitLedger === v.creditLedger)
-      err.creditLedger = 'Debit and credit ledger cannot be the same'
+    if (!result.success) {
+      for (const issue of result.error.issues) {
+        const key = String(issue.path[0])
+        if (!err[key]) err[key] = issue.message
+      }
+    }
     setErrors(err)
-    return Object.keys(err).length === 0
+    return result.success
   }
 
   function submit(ev: React.FormEvent<HTMLFormElement>) {

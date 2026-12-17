@@ -3,7 +3,7 @@
 import { useEffect, useState } from 'react' // NEW
 import { AnimatePresence, motion, type Variants } from 'framer-motion'
 import {
-  Plus, ChevronDown, Download, TrendingUp, TrendingDown, Wallet, Receipt,
+  Plus, ChevronDown, ChevronLeft, ChevronRight, Download, TrendingUp, TrendingDown, Wallet, Receipt,
   CheckCircle2, X,
 } from 'lucide-react'
 import { Card, Badge } from '@/Components/ui'
@@ -36,6 +36,11 @@ const item: Variants = {
 
 // Animated wrapper around Card: keeps the card filling the full grid cell height
 const cellClass = 'h-full [&>*]:h-full'
+
+/* ---------- Pagination (same as committee page) ---------- */
+
+const PAGE_SIZE = 10 // 10 transactions per page, the 11th goes to the next page
+const MAX_PAGE_BUTTONS = 10 // at most 10 page number buttons at a time
 
 /* ---------- Data (replace with API later) ---------- */
 
@@ -351,6 +356,30 @@ export default function AccountingPage() {
     return () => clearTimeout(t)
   }, [toast])
 
+  // Pagination
+  const [page, setPage] = useState(1)
+  const totalPages = Math.max(1, Math.ceil(txns.length / PAGE_SIZE))
+
+  // Keep the current page valid when the list gets shorter
+  useEffect(() => {
+    if (page > totalPages) setPage(totalPages)
+  }, [page, totalPages])
+
+  // Only the rows of the current page
+  const pageRows = txns.slice((page - 1) * PAGE_SIZE, page * PAGE_SIZE)
+
+  // Page number buttons, at most 10 at a time, moving with the current page
+  const firstBtn = Math.max(
+    1,
+    Math.min(page - Math.floor(MAX_PAGE_BUTTONS / 2), totalPages - MAX_PAGE_BUTTONS + 1),
+  )
+  const lastBtn = Math.min(totalPages, firstBtn + MAX_PAGE_BUTTONS - 1)
+  const pages = Array.from({ length: lastBtn - firstBtn + 1 }, (_, i) => firstBtn + i)
+
+  // "Showing X-Y of Z" numbers
+  const start = txns.length ? (page - 1) * PAGE_SIZE + 1 : 0
+  const end = Math.min(page * PAGE_SIZE, txns.length)
+
   // Export: download the transactions as a CSV file (replace with an API / server export later)
   const handleExport = () => {
     if (txns.length === 0) {
@@ -563,7 +592,7 @@ export default function AccountingPage() {
                 </tr>
               </thead>
               <tbody>
-                {txns.map((x) => (
+                {pageRows.map((x) => (
                   <tr key={`${x.d}-${x.t}`} className="hover:bg-white/[0.02]">
                     <td className={`${td} text-slate-400`}>{x.d}</td>
                     <td className={`${td} font-medium`}>{x.t}</td>
@@ -585,6 +614,49 @@ export default function AccountingPage() {
                 ))}
               </tbody>
             </table>
+          </div>
+
+          {/* Pagination */}
+          <div className="mt-4 flex flex-col items-center justify-between gap-3 text-[11px] text-slate-400 sm:flex-row">
+            <span>
+              Showing {start}-{end} of {txns.length} transactions
+            </span>
+            <div className="flex flex-wrap items-center justify-center gap-1">
+              <button
+                type="button"
+                onClick={() => setPage((p) => Math.max(1, p - 1))}
+                disabled={page === 1}
+                aria-label="Previous page"
+                className="flex h-7 w-7 cursor-pointer items-center justify-center rounded-md border border-[#272D39] hover:bg-white/5 disabled:cursor-not-allowed disabled:opacity-40"
+              >
+                <ChevronLeft className="h-3.5 w-3.5" />
+              </button>
+
+              {pages.map((p) => (
+                <button
+                  key={p}
+                  type="button"
+                  onClick={() => setPage(p)}
+                  className={`h-7 min-w-7 cursor-pointer rounded-md border px-1.5 text-[11px] ${
+                    p === page
+                      ? 'border-transparent bg-linear-to-br from-[#6C63FF] to-[#4DA3FF] font-semibold text-white'
+                      : 'border-[#272D39] hover:bg-white/5'
+                  }`}
+                >
+                  {p}
+                </button>
+              ))}
+
+              <button
+                type="button"
+                onClick={() => setPage((p) => Math.min(totalPages, p + 1))}
+                disabled={page === totalPages}
+                aria-label="Next page"
+                className="flex h-7 w-7 cursor-pointer items-center justify-center rounded-md border border-[#272D39] hover:bg-white/5 disabled:cursor-not-allowed disabled:opacity-40"
+              >
+                <ChevronRight className="h-3.5 w-3.5" />
+              </button>
+            </div>
           </div>
         </Card>
       </motion.div>

@@ -43,6 +43,11 @@ const item: Variants = {
   },
 };
 
+/* ---------- Pagination (same as committee page) ---------- */
+
+const PAGE_SIZE = 10; // 10 charge heads per page, the 11th goes to the next page
+const MAX_PAGE_BUTTONS = 10; // at most 10 page number buttons at a time
+
 /* ---------- Types + data (replace with API data later) ---------- */
 
 type Charge = {
@@ -404,6 +409,7 @@ function DeleteConfirm({ record, onClose, onConfirm }: DeleteConfirmProps) {
 export default function MultipleChargeHeadsPage() {
   const [charges, setCharges] = useState<Charge[]>(initialCharges);
   const [open, setOpen] = useState(false);
+  const [page, setPage] = useState(1);
 
   // Charge head open in the Edit popup / Delete popup (null = closed)
   const [editing, setEditing] = useState<Charge | null>(null);
@@ -452,6 +458,29 @@ export default function MultipleChargeHeadsPage() {
       window.removeEventListener("resize", onScroll);
     };
   }, [menu]);
+
+  // Pagination
+  const totalPages = Math.max(1, Math.ceil(charges.length / PAGE_SIZE));
+
+  // Keep the current page valid when the list gets shorter (e.g. after delete)
+  useEffect(() => {
+    if (page > totalPages) setPage(totalPages);
+  }, [page, totalPages]);
+
+  // Only the rows of the current page
+  const pageRows = charges.slice((page - 1) * PAGE_SIZE, page * PAGE_SIZE);
+
+  // Page number buttons, at most 10 at a time, moving with the current page
+  const firstBtn = Math.max(
+    1,
+    Math.min(page - Math.floor(MAX_PAGE_BUTTONS / 2), totalPages - MAX_PAGE_BUTTONS + 1),
+  );
+  const lastBtn = Math.min(totalPages, firstBtn + MAX_PAGE_BUTTONS - 1);
+  const pages = Array.from({ length: lastBtn - firstBtn + 1 }, (_, i) => firstBtn + i);
+
+  // "Showing X-Y of Z" numbers
+  const start = charges.length ? (page - 1) * PAGE_SIZE + 1 : 0;
+  const end = Math.min(page * PAGE_SIZE, charges.length);
 
   // Summary numbers are calculated from the list
   const total = charges.length;
@@ -642,7 +671,7 @@ export default function MultipleChargeHeadsPage() {
                 </tr>
               </thead>
               <tbody>
-                {charges.map((c, i) => (
+                {pageRows.map((c, i) => (
                   <motion.tr
                     key={c.id}
                     initial={{ opacity: 0, y: 10 }}
@@ -691,26 +720,40 @@ export default function MultipleChargeHeadsPage() {
           {/* Pagination */}
           <div className="mt-4 flex flex-col items-center justify-between gap-3 text-[11px] text-slate-400 sm:flex-row">
             <span>
-              Showing 1-{charges.length} of {charges.length}
+              Showing {start}-{end} of {charges.length} charge heads
             </span>
-            <div className="flex items-center gap-1">
+            <div className="flex flex-wrap items-center justify-center gap-1">
               <button
                 type="button"
-                aria-label="Previous"
-                className="flex h-7 w-7 cursor-pointer items-center justify-center rounded-md border border-[#272D39] hover:bg-white/5"
+                onClick={() => setPage((p) => Math.max(1, p - 1))}
+                disabled={page === 1}
+                aria-label="Previous page"
+                className="flex h-7 w-7 cursor-pointer items-center justify-center rounded-md border border-[#272D39] hover:bg-white/5 disabled:cursor-not-allowed disabled:opacity-40"
               >
                 <ChevronLeft className="h-3.5 w-3.5" />
               </button>
+
+              {pages.map((p) => (
+                <button
+                  key={p}
+                  type="button"
+                  onClick={() => setPage(p)}
+                  className={`h-7 min-w-7 cursor-pointer rounded-md border px-1.5 text-[11px] ${
+                    p === page
+                      ? "border-transparent bg-linear-to-br from-[#6C63FF] to-[#4DA3FF] font-semibold text-white"
+                      : "border-[#272D39] hover:bg-white/5"
+                  }`}
+                >
+                  {p}
+                </button>
+              ))}
+
               <button
                 type="button"
-                className="h-7 w-7 cursor-pointer rounded-md border border-transparent bg-linear-to-br from-[#6C63FF] to-[#4DA3FF] text-[11px] font-semibold text-white"
-              >
-                1
-              </button>
-              <button
-                type="button"
-                aria-label="Next"
-                className="flex h-7 w-7 cursor-pointer items-center justify-center rounded-md border border-[#272D39] hover:bg-white/5"
+                onClick={() => setPage((p) => Math.min(totalPages, p + 1))}
+                disabled={page === totalPages}
+                aria-label="Next page"
+                className="flex h-7 w-7 cursor-pointer items-center justify-center rounded-md border border-[#272D39] hover:bg-white/5 disabled:cursor-not-allowed disabled:opacity-40"
               >
                 <ChevronRight className="h-3.5 w-3.5" />
               </button>

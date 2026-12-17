@@ -34,6 +34,11 @@ const item: Variants = {
   },
 }
 
+/* ---------- Pagination (ADDED, same as residents / committee pages) ---------- */
+
+const PAGE_SIZE = 10 // 10 agenda items per page, the 11th goes to the next page
+const MAX_PAGE_BUTTONS = 10 // at most 10 page number buttons at a time
+
 /* ---------- Data (replace with API data later) ---------- */
 type Status = 'Upcoming' | 'In Progress' | 'Completed'
 
@@ -384,6 +389,8 @@ export default function AgendaPage() {
   const [open, setOpen] = useState(false) // modal open / close
   const [meeting, setMeeting] = useState('All')
   const [status, setStatus] = useState<'All' | Status>('All')
+  // ADDED: current page number
+  const [page, setPage] = useState(1)
 
   // Agenda item open in the View / Edit / Delete popup (null = closed)
   const [viewing, setViewing] = useState<AgendaItem | null>(null)
@@ -447,6 +454,29 @@ export default function AgendaPage() {
     () => base.filter((a) => status === 'All' || a.status === status),
     [base, status],
   )
+
+  // ADDED: total pages from the data (10 rows fill one page, the rest moves to the next)
+  const totalPages = Math.max(1, Math.ceil(list.length / PAGE_SIZE))
+
+  // ADDED: keep the current page valid when the list gets shorter (filter / delete / API refresh)
+  useEffect(() => {
+    if (page > totalPages) setPage(totalPages)
+  }, [page, totalPages])
+
+  // ADDED: only the 10 rows of the current page
+  const pageRows = list.slice((page - 1) * PAGE_SIZE, page * PAGE_SIZE)
+
+  // ADDED: page number buttons, at most 10 at a time, moving with the current page
+  const firstBtn = Math.max(
+    1,
+    Math.min(page - Math.floor(MAX_PAGE_BUTTONS / 2), totalPages - MAX_PAGE_BUTTONS + 1),
+  )
+  const lastBtn = Math.min(totalPages, firstBtn + MAX_PAGE_BUTTONS - 1)
+  const pages = Array.from({ length: lastBtn - firstBtn + 1 }, (_, i) => firstBtn + i)
+
+  // ADDED: "Showing X-Y of Z" numbers
+  const start = list.length ? (page - 1) * PAGE_SIZE + 1 : 0
+  const end = Math.min(page * PAGE_SIZE, list.length)
 
   // Modal Save -> add new row at the top of the table
   const handleSave = (data: AgendaPayload) => {
@@ -520,7 +550,14 @@ export default function AgendaPage() {
       >
         {/* Meeting select */}
         <div className="relative">
-          <select value={activeMeeting} onChange={(e) => setMeeting(e.target.value)} className={field}>
+          <select
+            value={activeMeeting}
+            onChange={(e) => {
+              setMeeting(e.target.value)
+              setPage(1) // ADDED: new filter starts from page 1
+            }}
+            className={field}
+          >
             <option value="All">All Meetings</option>
             {meetingOptions.map((m) => (
               <option key={m} value={m}>{m}</option>
@@ -531,7 +568,14 @@ export default function AgendaPage() {
 
         {/* Status select */}
         <div className="relative">
-          <select value={status} onChange={(e) => setStatus(e.target.value as 'All' | Status)} className={field}>
+          <select
+            value={status}
+            onChange={(e) => {
+              setStatus(e.target.value as 'All' | Status)
+              setPage(1) // ADDED: new filter starts from page 1
+            }}
+            className={field}
+          >
             <option value="All">All Status</option>
             {tabs.slice(1).map((s) => (
               <option key={s} value={s}>{s}</option>
@@ -543,7 +587,11 @@ export default function AgendaPage() {
         {/* Reset all filters */}
         <button
           type="button"
-          onClick={() => { setMeeting('All'); setStatus('All') }}
+          onClick={() => {
+            setMeeting('All')
+            setStatus('All')
+            setPage(1) // ADDED: reset goes back to page 1
+          }}
           className="flex items-center justify-center gap-2 rounded-lg border border-[#272D39] px-4 py-2 text-xs text-slate-300 hover:bg-white/5 min-[480px]:col-span-2 lg:col-span-1"
         >
           <RotateCcw className="h-3.5 w-3.5" /> Reset
@@ -565,7 +613,10 @@ export default function AgendaPage() {
               key={t}
               variants={item}
               type="button"
-              onClick={() => setStatus(t)}
+              onClick={() => {
+                setStatus(t)
+                setPage(1) // ADDED: new tab starts from page 1
+              }}
               className={`shrink-0 whitespace-nowrap rounded-full border px-3.5 py-1.5 text-[11px] transition-colors ${
                 active
                   ? 'border-transparent bg-gradient-to-r from-[#6C63FF] to-[#4DA3FF] font-semibold text-white' // Active tab: Figma gradient
@@ -597,7 +648,8 @@ export default function AgendaPage() {
                 </tr>
               </thead>
               <tbody>
-                {list.map((a) => (
+                {/* CHANGED: list.map -> pageRows.map (only the current page rows) */}
+                {pageRows.map((a) => (
                   <tr key={a.id} className="hover:bg-white/[0.02]">
                     <td className={`${td} font-medium`}>{a.title}</td>
                     <td className={`${td} text-slate-400`}>{a.meeting}</td>
@@ -629,18 +681,45 @@ export default function AgendaPage() {
             </table>
           </div>
 
-          {/* Pagination */}
+          {/* Pagination: 10 rows per page, pages grow with the data */}
           <div className="mt-4 flex flex-col items-center justify-between gap-3 text-[11px] text-slate-400 sm:flex-row">
-            <span>Showing {list.length ? `1-${list.length}` : 0} of {list.length}</span>
-            <div className="flex items-center gap-1">
-              <button type="button" aria-label="Previous page" className="flex h-7 w-7 items-center justify-center rounded-md border border-[#272D39] hover:bg-white/5">
+            <span>
+              Showing {start}-{end} of {list.length}
+            </span>
+            <div className="flex flex-wrap items-center justify-center gap-1">
+              <button
+                type="button"
+                onClick={() => setPage((p) => Math.max(1, p - 1))}
+                disabled={page === 1}
+                aria-label="Previous page"
+                className="flex h-7 w-7 cursor-pointer items-center justify-center rounded-md border border-[#272D39] hover:bg-white/5 disabled:cursor-not-allowed disabled:opacity-40"
+              >
                 <ChevronLeft className="h-3.5 w-3.5" />
               </button>
+
               {/* Active page: Figma gradient */}
-              <button type="button" className="h-7 w-7 rounded-md border border-transparent bg-gradient-to-br from-[#6C63FF] to-[#4DA3FF] text-[11px] font-semibold text-white">
-                1
-              </button>
-              <button type="button" aria-label="Next page" className="flex h-7 w-7 items-center justify-center rounded-md border border-[#272D39] hover:bg-white/5">
+              {pages.map((p) => (
+                <button
+                  key={p}
+                  type="button"
+                  onClick={() => setPage(p)}
+                  className={`h-7 min-w-7 cursor-pointer rounded-md border px-1.5 text-[11px] ${
+                    p === page
+                      ? 'border-transparent bg-gradient-to-br from-[#6C63FF] to-[#4DA3FF] font-semibold text-white'
+                      : 'border-[#272D39] hover:bg-white/5'
+                  }`}
+                >
+                  {p}
+                </button>
+              ))}
+
+              <button
+                type="button"
+                onClick={() => setPage((p) => Math.min(totalPages, p + 1))}
+                disabled={page === totalPages}
+                aria-label="Next page"
+                className="flex h-7 w-7 cursor-pointer items-center justify-center rounded-md border border-[#272D39] hover:bg-white/5 disabled:cursor-not-allowed disabled:opacity-40"
+              >
                 <ChevronRight className="h-3.5 w-3.5" />
               </button>
             </div>

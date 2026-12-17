@@ -5,6 +5,8 @@ import { AnimatePresence, motion, type Variants } from 'framer-motion'
 import {
   Plus, Search, SlidersHorizontal, Eye, Pencil, Trash2, ChevronDown, CheckCircle2, X, MoreVertical,
   Droplets, PartyPopper, Car, Wrench, CalendarClock, Megaphone, type LucideIcon,
+  // ADDED: pagination arrows
+  ChevronLeft, ChevronRight,
 } from 'lucide-react'
 import { Card, Badge } from '@/Components/ui'
 import AddCommunicationModal, { type CommunicationPayload } from '@/Components/AddCommunicationModal'
@@ -33,6 +35,11 @@ const item: Variants = {
     transition: { duration: 0.7, ease: EASE },
   },
 }
+
+/* ---------- Pagination (ADDED, same as committee page) ---------- */
+
+const PAGE_SIZE = 10 // 10 messages per page, the 11th goes to the next page
+const MAX_PAGE_BUTTONS = 10 // at most 10 page number buttons at a time
 
 /* ---------- Data (replace with API data later) ---------- */
 type Channel = 'App' | 'Email' | 'SMS'
@@ -591,6 +598,9 @@ export default function CommunicationPage() {
   const [showFilter, setShowFilter] = useState(false)
   const [status, setStatus] = useState('All')
 
+  // ADDED: current page number
+  const [page, setPage] = useState(1)
+
   // Modal state
   const [showCommModal, setShowCommModal] = useState(false)
 
@@ -703,6 +713,29 @@ export default function CommunicationPage() {
     )
   }, [items, tab, q, status])
 
+  // ADDED: total pages from the filtered data (10 rows fill one page, the rest moves to the next)
+  const totalPages = Math.max(1, Math.ceil(list.length / PAGE_SIZE))
+
+  // ADDED: keep the current page valid when the list gets shorter (delete / filter / API refresh)
+  useEffect(() => {
+    if (page > totalPages) setPage(totalPages)
+  }, [page, totalPages])
+
+  // ADDED: only the 10 rows of the current page
+  const pageRows = list.slice((page - 1) * PAGE_SIZE, page * PAGE_SIZE)
+
+  // ADDED: page number buttons, at most 10 at a time, moving with the current page
+  const firstBtn = Math.max(
+    1,
+    Math.min(page - Math.floor(MAX_PAGE_BUTTONS / 2), totalPages - MAX_PAGE_BUTTONS + 1),
+  )
+  const lastBtn = Math.min(totalPages, firstBtn + MAX_PAGE_BUTTONS - 1)
+  const pages = Array.from({ length: lastBtn - firstBtn + 1 }, (_, i) => firstBtn + i)
+
+  // ADDED: "Showing X-Y of Z" numbers
+  const start = list.length ? (page - 1) * PAGE_SIZE + 1 : 0
+  const end = Math.min(page * PAGE_SIZE, list.length)
+
   // All sent messages (shown in the View All popup)
   const sentMessages = useMemo(() => items.filter((m) => m.status === 'Sent'), [items])
 
@@ -750,7 +783,7 @@ export default function CommunicationPage() {
                   key={t}
                   variants={item}
                   type="button"
-                  onClick={() => setTab(t)}
+                  onClick={() => { setTab(t); setPage(1) }}
                   className={`shrink-0 whitespace-nowrap rounded-full border px-3.5 py-1.5 text-[11px] transition-colors ${
                     tab === t
                       ? 'border-transparent bg-gradient-to-r from-[#6C63FF] to-[#4DA3FF] font-semibold text-white' // Active tab: Figma gradient
@@ -768,7 +801,7 @@ export default function CommunicationPage() {
                 <Search className="pointer-events-none absolute left-3 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-slate-500" />
                 <input
                   value={q}
-                  onChange={(e) => setQ(e.target.value)}
+                  onChange={(e) => { setQ(e.target.value); setPage(1) }}
                   placeholder="Search communications..."
                   className={`${field} pl-9`}
                 />
@@ -790,7 +823,7 @@ export default function CommunicationPage() {
           {/* Status filter (shown when the filter button is active) */}
           {showFilter && (
             <div className="relative max-w-xs">
-              <select value={status} onChange={(e) => setStatus(e.target.value)} className={`${field} pr-8`}>
+              <select value={status} onChange={(e) => { setStatus(e.target.value); setPage(1) }} className={`${field} pr-8`}>
                 <option value="All">Status: All</option>
                 <option value="Sent">Sent</option>
                 <option value="Scheduled">Scheduled</option>
@@ -808,8 +841,8 @@ export default function CommunicationPage() {
             viewport={VIEWPORT}
           >
             <Card title="Communications" sub={`${list.length} messages`}>
-              {/* Scrollbar hidden, but horizontal scrolling still works */}
-              <div className="overflow-x-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
+              {/* CHANGED: scrollbar is visible now, so the Action column can be reached by scrolling */}
+              <div className="overflow-x-auto pb-2">
                 <table className="w-full min-w-[680px] text-left text-[11px]">
                   <thead className="text-slate-400">
                     <tr>
@@ -822,7 +855,8 @@ export default function CommunicationPage() {
                     </tr>
                   </thead>
                   <tbody>
-                    {list.map((m) => {
+                    {/* CHANGED: list.map -> pageRows.map (only the current page rows) */}
+                    {pageRows.map((m) => {
                       const Icon = m.icon
                       return (
                         <tr key={m.id} className="hover:bg-white/[0.02]">
@@ -874,6 +908,47 @@ export default function CommunicationPage() {
                     )}
                   </tbody>
                 </table>
+              </div>
+
+              {/* ADDED: Pagination, 10 rows per page, pages grow with the data */}
+              <div className="mt-4 flex flex-col items-center justify-between gap-3 text-[11px] text-slate-400 sm:flex-row">
+                <span>Showing {start}-{end} of {list.length}</span>
+                <div className="flex flex-wrap items-center justify-center gap-1">
+                  <button
+                    type="button"
+                    onClick={() => setPage((p) => Math.max(1, p - 1))}
+                    disabled={page === 1}
+                    aria-label="Previous page"
+                    className="flex h-7 w-7 cursor-pointer items-center justify-center rounded-md border border-[#272D39] hover:bg-white/5 disabled:cursor-not-allowed disabled:opacity-40"
+                  >
+                    <ChevronLeft className="h-3.5 w-3.5" />
+                  </button>
+
+                  {pages.map((p) => (
+                    <button
+                      key={p}
+                      type="button"
+                      onClick={() => setPage(p)}
+                      className={`h-7 min-w-7 cursor-pointer rounded-md border px-1.5 text-[11px] ${
+                        p === page
+                          ? 'border-transparent bg-gradient-to-br from-[#6C63FF] to-[#4DA3FF] font-semibold text-white'
+                          : 'border-[#272D39] hover:bg-white/5'
+                      }`}
+                    >
+                      {p}
+                    </button>
+                  ))}
+
+                  <button
+                    type="button"
+                    onClick={() => setPage((p) => Math.min(totalPages, p + 1))}
+                    disabled={page === totalPages}
+                    aria-label="Next page"
+                    className="flex h-7 w-7 cursor-pointer items-center justify-center rounded-md border border-[#272D39] hover:bg-white/5 disabled:cursor-not-allowed disabled:opacity-40"
+                  >
+                    <ChevronRight className="h-3.5 w-3.5" />
+                  </button>
+                </div>
               </div>
             </Card>
           </motion.div>

@@ -25,6 +25,11 @@ const item: Variants = {
   show: { opacity: 1, y: 0, scale: 1, transition: { duration: 0.7, ease: EASE } },
 }
 
+/* ---------- Pagination (same as committee page) ---------- */
+
+const PAGE_SIZE = 10 // 10 bills per page, the 11th goes to the next page
+const MAX_PAGE_BUTTONS = 10 // at most 10 page number buttons at a time
+
 /* ---------- Types + data (replace with API data later) ---------- */
 
 type Status = 'Paid' | 'Pending' | 'Overdue'
@@ -550,6 +555,34 @@ export default function MaintenanceBillsPage() {
     )
   })
 
+  // Pagination (on the filtered rows)
+  const totalPages = Math.max(1, Math.ceil(rows.length / PAGE_SIZE))
+
+  // Back to page 1 when any filter or the search changes
+  useEffect(() => {
+    setPage(1)
+  }, [month, wing, flat, status, search])
+
+  // Keep the current page valid when the list gets shorter (e.g. after delete)
+  useEffect(() => {
+    if (page > totalPages) setPage(totalPages)
+  }, [page, totalPages])
+
+  // Only the rows of the current page
+  const pageRows = rows.slice((page - 1) * PAGE_SIZE, page * PAGE_SIZE)
+
+  // Page number buttons, at most 10 at a time, moving with the current page
+  const firstBtn = Math.max(
+    1,
+    Math.min(page - Math.floor(MAX_PAGE_BUTTONS / 2), totalPages - MAX_PAGE_BUTTONS + 1),
+  )
+  const lastBtn = Math.min(totalPages, firstBtn + MAX_PAGE_BUTTONS - 1)
+  const pages = Array.from({ length: lastBtn - firstBtn + 1 }, (_, i) => firstBtn + i)
+
+  // "Showing X-Y of Z" numbers
+  const start = rows.length ? (page - 1) * PAGE_SIZE + 1 : 0
+  const end = Math.min(page * PAGE_SIZE, rows.length)
+
   // Summary numbers (static like the design, replace with API data later)
   const stats = [
     { label: 'Total Bills', value: 120, sub: 'All generated bills', subC: 'text-slate-400', icon: FileText, c: '#3B82F6' },
@@ -736,7 +769,7 @@ export default function MaintenanceBillsPage() {
                 </tr>
               </thead>
               <tbody>
-                {rows.map((b, i) => (
+                {pageRows.map((b, i) => (
                   <motion.tr
                     key={b.id}
                     initial={{ opacity: 0, y: 10 }}
@@ -779,35 +812,41 @@ export default function MaintenanceBillsPage() {
 
           {/* Pagination */}
           <div className="mt-4 flex flex-col items-center justify-between gap-3 text-[11px] text-slate-400 sm:flex-row">
-            <span>Showing {rows.length ? `1-${rows.length}` : '0'} of 120</span>
-            <div className="flex items-center gap-1">
+            <span>
+              Showing {start}-{end} of {rows.length} bills
+            </span>
+            <div className="flex flex-wrap items-center justify-center gap-1">
               <button
                 type="button"
-                aria-label="Previous"
                 onClick={() => setPage((p) => Math.max(1, p - 1))}
-                className="flex h-7 w-7 cursor-pointer items-center justify-center rounded-md border border-[#272D39] hover:bg-white/5"
+                disabled={page === 1}
+                aria-label="Previous page"
+                className="flex h-7 w-7 cursor-pointer items-center justify-center rounded-md border border-[#272D39] hover:bg-white/5 disabled:cursor-not-allowed disabled:opacity-40"
               >
                 <ChevronLeft className="h-3.5 w-3.5" />
               </button>
-              {[1, 2, 3, 4, 5].map((n) => (
+
+              {pages.map((p) => (
                 <button
-                  key={n}
+                  key={p}
                   type="button"
-                  onClick={() => setPage(n)}
-                  className={`h-7 w-7 cursor-pointer rounded-md border text-[11px] ${
-                    page === n
+                  onClick={() => setPage(p)}
+                  className={`h-7 min-w-7 cursor-pointer rounded-md border px-1.5 text-[11px] ${
+                    p === page
                       ? 'border-transparent bg-linear-to-br from-[#6C63FF] to-[#4DA3FF] font-semibold text-white'
                       : 'border-[#272D39] hover:bg-white/5'
                   }`}
                 >
-                  {n}
+                  {p}
                 </button>
               ))}
+
               <button
                 type="button"
-                aria-label="Next"
-                onClick={() => setPage((p) => Math.min(5, p + 1))}
-                className="flex h-7 w-7 cursor-pointer items-center justify-center rounded-md border border-[#272D39] hover:bg-white/5"
+                onClick={() => setPage((p) => Math.min(totalPages, p + 1))}
+                disabled={page === totalPages}
+                aria-label="Next page"
+                className="flex h-7 w-7 cursor-pointer items-center justify-center rounded-md border border-[#272D39] hover:bg-white/5 disabled:cursor-not-allowed disabled:opacity-40"
               >
                 <ChevronRight className="h-3.5 w-3.5" />
               </button>

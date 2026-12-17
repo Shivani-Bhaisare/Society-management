@@ -18,6 +18,9 @@ import {
   Power,
   Trash2,
   ChevronDown,
+  // ADDED: pagination arrows
+  ChevronLeft,
+  ChevronRight,
   CheckCircle2,
   X,
   MoreVertical,
@@ -44,6 +47,11 @@ const item: Variants = {
     transition: { duration: 0.7, ease: EASE },
   },
 };
+
+/* ---------- Pagination (ADDED, same as residents / committee master) ---------- */
+
+const PAGE_SIZE = 10; // 10 members per page, the 11th goes to the next page
+const MAX_PAGE_BUTTONS = 10; // at most 10 page number buttons at a time
 
 /* ---------- Data (replace with API data later) ---------- */
 
@@ -462,6 +470,8 @@ function DeleteConfirm({ record, onClose, onConfirm }: DeleteConfirmProps) {
 export default function CommitteePage() {
   const [addOpen, setAddOpen] = useState(false);
   const [members, setMembers] = useState<Member[]>(initialMembers);
+  // ADDED: current page number
+  const [page, setPage] = useState(1);
 
   // Member open in the View / Edit / Delete popup (null = closed)
   const [viewing, setViewing] = useState<Member | null>(null);
@@ -496,6 +506,35 @@ export default function CommitteePage() {
       window.removeEventListener("resize", close);
     };
   }, [menu]);
+
+  // ADDED: total pages from the data (10 rows fill one page, the rest moves to the next)
+  const totalPages = Math.max(1, Math.ceil(members.length / PAGE_SIZE));
+
+  // ADDED: keep the current page valid when the list gets shorter (delete / API refresh)
+  useEffect(() => {
+    if (page > totalPages) setPage(totalPages);
+  }, [page, totalPages]);
+
+  // ADDED: only the 10 rows of the current page
+  const pageRows = members.slice((page - 1) * PAGE_SIZE, page * PAGE_SIZE);
+
+  // ADDED: page number buttons, at most 10 at a time, moving with the current page
+  const firstBtn = Math.max(
+    1,
+    Math.min(
+      page - Math.floor(MAX_PAGE_BUTTONS / 2),
+      totalPages - MAX_PAGE_BUTTONS + 1,
+    ),
+  );
+  const lastBtn = Math.min(totalPages, firstBtn + MAX_PAGE_BUTTONS - 1);
+  const pages = Array.from(
+    { length: lastBtn - firstBtn + 1 },
+    (_, i) => firstBtn + i,
+  );
+
+  // ADDED: "Showing X-Y of Z" numbers
+  const start = members.length ? (page - 1) * PAGE_SIZE + 1 : 0;
+  const end = Math.min(page * PAGE_SIZE, members.length);
 
   // Open the 3-dot menu below the button (flips up if there is no room below)
   const openMenu = (e: React.MouseEvent<HTMLButtonElement>, id: number) => {
@@ -653,7 +692,8 @@ export default function CommitteePage() {
                 </tr>
               </thead>
               <tbody>
-                {members.map((m, i) => {
+                {/* CHANGED: members.map -> pageRows.map (only the current page rows) */}
+                {pageRows.map((m, i) => {
                   const c = avatarColors[i % avatarColors.length];
                   return (
                     <tr key={m.id} className="hover:bg-white/2">
@@ -710,6 +750,49 @@ export default function CommitteePage() {
                 )}
               </tbody>
             </table>
+          </div>
+
+          {/* ADDED: Pagination, 10 rows per page, pages grow with the data */}
+          <div className="mt-4 flex flex-col items-center justify-between gap-3 text-[11px] text-slate-400 sm:flex-row">
+            <span>
+              Showing {start}-{end} of {members.length} members
+            </span>
+            <div className="flex flex-wrap items-center justify-center gap-1">
+              <button
+                type="button"
+                onClick={() => setPage((p) => Math.max(1, p - 1))}
+                disabled={page === 1}
+                aria-label="Previous page"
+                className="flex h-7 w-7 cursor-pointer items-center justify-center rounded-md border border-[#272D39] hover:bg-white/5 disabled:cursor-not-allowed disabled:opacity-40"
+              >
+                <ChevronLeft className="h-3.5 w-3.5" />
+              </button>
+
+              {pages.map((p) => (
+                <button
+                  key={p}
+                  type="button"
+                  onClick={() => setPage(p)}
+                  className={`h-7 min-w-7 cursor-pointer rounded-md border px-1.5 text-[11px] ${
+                    p === page
+                      ? "border-transparent bg-linear-to-br from-[#6C63FF] to-[#4DA3FF] font-semibold text-white"
+                      : "border-[#272D39] hover:bg-white/5"
+                  }`}
+                >
+                  {p}
+                </button>
+              ))}
+
+              <button
+                type="button"
+                onClick={() => setPage((p) => Math.min(totalPages, p + 1))}
+                disabled={page === totalPages}
+                aria-label="Next page"
+                className="flex h-7 w-7 cursor-pointer items-center justify-center rounded-md border border-[#272D39] hover:bg-white/5 disabled:cursor-not-allowed disabled:opacity-40"
+              >
+                <ChevronRight className="h-3.5 w-3.5" />
+              </button>
+            </div>
           </div>
         </Card>
       </motion.div>

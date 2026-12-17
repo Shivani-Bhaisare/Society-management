@@ -1,6 +1,6 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { motion, type Variants } from "framer-motion";
 import {
   ArrowDownCircle,
@@ -34,6 +34,11 @@ const item: Variants = {
     transition: { duration: 0.7, ease: EASE },
   },
 };
+
+/* ---------- Pagination (same as committee page) ---------- */
+
+const PAGE_SIZE = 10; // 10 entries per page, the 11th goes to the next page
+const MAX_PAGE_BUTTONS = 10; // at most 10 page number buttons at a time
 
 /* ---------- Data (replace with API data later) ---------- */
 
@@ -155,6 +160,35 @@ export default function GeneralLedgerPage() {
         (!s || `${e.voucher} ${e.account} ${e.description}`.toLowerCase().includes(s)),
     );
   }, [account, q]);
+
+  // Pagination (on the filtered list)
+  const [page, setPage] = useState(1);
+  const totalPages = Math.max(1, Math.ceil(list.length / PAGE_SIZE));
+
+  // Back to page 1 when the account or search changes
+  useEffect(() => {
+    setPage(1);
+  }, [account, q]);
+
+  // Keep the current page valid when the list gets shorter (e.g. API refresh)
+  useEffect(() => {
+    if (page > totalPages) setPage(totalPages);
+  }, [page, totalPages]);
+
+  // Only the rows of the current page
+  const pageRows = list.slice((page - 1) * PAGE_SIZE, page * PAGE_SIZE);
+
+  // Page number buttons, at most 10 at a time, moving with the current page
+  const firstBtn = Math.max(
+    1,
+    Math.min(page - Math.floor(MAX_PAGE_BUTTONS / 2), totalPages - MAX_PAGE_BUTTONS + 1),
+  );
+  const lastBtn = Math.min(totalPages, firstBtn + MAX_PAGE_BUTTONS - 1);
+  const pages = Array.from({ length: lastBtn - firstBtn + 1 }, (_, i) => firstBtn + i);
+
+  // "Showing X-Y of Z" numbers
+  const start = list.length ? (page - 1) * PAGE_SIZE + 1 : 0;
+  const end = Math.min(page * PAGE_SIZE, list.length);
 
   /* ----- Export Excel: downloads the visible rows as a .csv file (opens in Excel) ----- */
   const exportExcel = () => {
@@ -412,7 +446,7 @@ export default function GeneralLedgerPage() {
                 </tr>
               </thead>
               <tbody>
-                {list.map((e, i) => (
+                {pageRows.map((e, i) => (
                   <motion.tr
                     key={e.voucher}
                     initial={{ opacity: 0, y: 10 }}
@@ -455,21 +489,27 @@ export default function GeneralLedgerPage() {
 
           {/* Pagination */}
           <div className="mt-4 flex flex-col items-center justify-between gap-3 text-[11px] text-slate-400 sm:flex-row">
-            <span>Showing 1-{list.length} of 200</span>
-            <div className="flex items-center gap-1">
+            <span>
+              Showing {start}-{end} of {list.length} entries
+            </span>
+            <div className="flex flex-wrap items-center justify-center gap-1">
               <button
                 type="button"
-                aria-label="Previous"
-                className="flex h-7 w-7 cursor-pointer items-center justify-center rounded-md border border-[#272D39] hover:bg-white/5"
+                onClick={() => setPage((p) => Math.max(1, p - 1))}
+                disabled={page === 1}
+                aria-label="Previous page"
+                className="flex h-7 w-7 cursor-pointer items-center justify-center rounded-md border border-[#272D39] hover:bg-white/5 disabled:cursor-not-allowed disabled:opacity-40"
               >
                 <ChevronLeft className="h-3.5 w-3.5" />
               </button>
-              {[1, 2, 3, 4, 5].map((p) => (
+
+              {pages.map((p) => (
                 <button
                   key={p}
                   type="button"
-                  className={`h-7 w-7 cursor-pointer rounded-md border text-[11px] ${
-                    p === 1
+                  onClick={() => setPage(p)}
+                  className={`h-7 min-w-7 cursor-pointer rounded-md border px-1.5 text-[11px] ${
+                    p === page
                       ? "border-transparent bg-linear-to-br from-[#6C63FF] to-[#4DA3FF] font-semibold text-white"
                       : "border-[#272D39] hover:bg-white/5"
                   }`}
@@ -477,10 +517,13 @@ export default function GeneralLedgerPage() {
                   {p}
                 </button>
               ))}
+
               <button
                 type="button"
-                aria-label="Next"
-                className="flex h-7 w-7 cursor-pointer items-center justify-center rounded-md border border-[#272D39] hover:bg-white/5"
+                onClick={() => setPage((p) => Math.min(totalPages, p + 1))}
+                disabled={page === totalPages}
+                aria-label="Next page"
+                className="flex h-7 w-7 cursor-pointer items-center justify-center rounded-md border border-[#272D39] hover:bg-white/5 disabled:cursor-not-allowed disabled:opacity-40"
               >
                 <ChevronRight className="h-3.5 w-3.5" />
               </button>

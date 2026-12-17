@@ -13,6 +13,7 @@ import { AnimatePresence, motion } from 'framer-motion'
 import {
   X, FileText, User, Home, IndianRupee, CalendarDays, ChevronDown, Save,
 } from 'lucide-react'
+import { generateInvoiceSchema } from '@/lib/validations/generateInvoice.schema'
 
 /* ---------- Config ---------- */
 
@@ -154,16 +155,18 @@ function Body({
     }
   }, [onClose])
 
-  // Simple validation (all fields are required)
+  // Validation comes from lib/validations/generateInvoice.schema.ts
   function validate() {
+    const result = generateInvoiceSchema(periods).safeParse({ resident, unit, amount, period })
     const err: Record<string, string> = {}
-    if (!resident.trim()) err.resident = 'Resident name is required'
-    if (!unit.trim()) err.unit = 'Unit is required'
-    if (!amount.trim()) err.amount = 'Amount is required'
-    else if (Number(amount) <= 0) err.amount = 'Enter a valid amount'
-    if (!period) err.period = 'Select a billing period'
+    if (!result.success) {
+      for (const issue of result.error.issues) {
+        const key = String(issue.path[0])
+        if (!err[key]) err[key] = issue.message
+      }
+    }
     setErrors(err)
-    return Object.keys(err).length === 0
+    return result.success
   }
 
   function submit(ev: FormEvent) {

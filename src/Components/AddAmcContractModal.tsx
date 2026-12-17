@@ -1,3 +1,4 @@
+// File: AddAmcContractModal.tsx
 'use client'
 
 import { useEffect, useRef, useState } from 'react'
@@ -36,6 +37,15 @@ const REMINDERS = [
 
 // Max upload size for the contract document (in MB)
 const MAX_FILE_MB = 10
+
+// Allowed document extensions for the upload
+const ALLOWED_FILE_EXT = ['pdf', 'doc', 'docx', 'png', 'jpg', 'jpeg', 'webp']
+
+// Max contract value allowed (in rupees)
+const MAX_CONTRACT_VALUE = 100000000
+
+// Strict yyyy-mm-dd format (also blocks 5+ digit years)
+const DATE_RE = /^\d{4}-\d{2}-\d{2}$/
 
 // Form value types
 type ContractValues = {
@@ -91,7 +101,8 @@ function Field({
   children: React.ReactNode
 }) {
   return (
-    <div className={`min-w-0 ${className}`}>
+    // data-invalid is used to scroll to the first error on submit
+    <div className={`min-w-0 ${className}`} data-invalid={error ? 'true' : undefined}>
       <label className="mb-1 block text-[10px] text-slate-400 sm:text-[11px]">
         {label}
       </label>
@@ -200,6 +211,8 @@ function Body({
   const [file, setFile] = useState<File | null>(null)
   const [errors, setErrors] = useState<Record<string, string>>({})
   const fileRef = useRef<HTMLInputElement>(null)
+  // Scroll container ref (used to jump to the first error)
+  const bodyRef = useRef<HTMLDivElement>(null)
 
   // Lock background page scroll while the drawer is open + close on Esc
   useEffect(() => {
@@ -228,40 +241,101 @@ function Body({
     ) => {
       const val = e.target.value
       setV((p) => ({ ...p, [k]: val }))
-      setErrors((p) => ({ ...p, [k]: '' }))
+      // When start date changes, the end date error may no longer be valid, so clear both
+      setErrors((p) => ({
+        ...p,
+        [k]: '',
+        ...(k === 'startDate' ? { endDate: '' } : {}),
+      }))
     },
   })
 
-  // Handle the selected document (size check)
+  // Handle the selected document (type + size check)
   function pickFile(e: React.ChangeEvent<HTMLInputElement>) {
     const f = e.target.files?.[0]
     if (!f) return
+
+    // Check the file extension
+    const ext = f.name.split('.').pop()?.toLowerCase() ?? ''
+    if (!ALLOWED_FILE_EXT.includes(ext)) {
+      setErrors((p) => ({ ...p, file: 'Only PDF, DOC, DOCX or image files are allowed' }))
+      e.target.value = ''
+      return
+    }
+
+    // Check the file size
     if (f.size > MAX_FILE_MB * 1024 * 1024) {
       setErrors((p) => ({ ...p, file: `File must be under ${MAX_FILE_MB} MB` }))
       e.target.value = ''
       return
     }
+
+    // Empty files are not allowed
+    if (f.size === 0) {
+      setErrors((p) => ({ ...p, file: 'This file is empty' }))
+      e.target.value = ''
+      return
+    }
+
     setFile(f)
     setErrors((p) => ({ ...p, file: '' }))
   }
 
   function removeFile() {
     setFile(null)
+    setErrors((p) => ({ ...p, file: '' }))
     if (fileRef.current) fileRef.current.value = ''
   }
 
-  // Simple validation for the required fields
+  // Validation for all fields
   function validate() {
     const err: Record<string, string> = {}
+
+    // Asset
     if (!v.asset) err.asset = 'Please select an asset'
+
+    // Vendor
     if (!v.vendor) err.vendor = 'Please select a service provider'
+
+    // Start date
     if (!v.startDate) err.startDate = 'Contract start date is required'
+    else if (!DATE_RE.test(v.startDate)) err.startDate = 'Enter a valid start date'
+
+    // End date
     if (!v.endDate) err.endDate = 'Contract end date is required'
-    else if (v.startDate && v.endDate <= v.startDate)
+    else if (!DATE_RE.test(v.endDate)) err.endDate = 'Enter a valid end date'
+    else if (v.startDate && DATE_RE.test(v.startDate) && v.endDate <= v.startDate)
       err.endDate = 'End must be after start'
-    const amount = Number(v.value.replace(/[^0-9.]/g, ''))
-    if (!v.value.trim() || !amount) err.value = 'Enter a valid contract value'
+
+    // Contract value (numbers only, up to 2 decimals)
+    const amountText = v.value.replace(/,/g, '').trim()
+    if (!amountText) {
+      err.value = 'Contract value is required'
+    } else if (!/^\d+(\.\d{1,2})?$/.test(amountText)) {
+      err.value = 'Enter numbers only (max 2 decimals)'
+    } else if (Number(amountText) <= 0) {
+      err.value = 'Value must be greater than 0'
+    } else if (Number(amountText) > MAX_CONTRACT_VALUE) {
+      err.value = 'Value is too large'
+    }
+
+    // Renewal reminder
+    if (!v.reminder) err.reminder = 'Please select a renewal reminder'
+
+    // Keep an existing file error (type / size) so it blocks the save
+    if (errors.file) err.file = errors.file
+
     setErrors(err)
+
+    // Scroll to the first field with an error
+    if (Object.keys(err).length > 0) {
+      requestAnimationFrame(() => {
+        bodyRef.current
+          ?.querySelector('[data-invalid="true"]')
+          ?.scrollIntoView({ behavior: 'smooth', block: 'center' })
+      })
+    }
+
     return Object.keys(err).length === 0
   }
 
@@ -332,7 +406,10 @@ function Body({
         </div>
 
         {/* Scrollable body (scrollbar hidden) */}
-        <div className={`mt-2 min-h-0 flex-1 overflow-y-auto overscroll-contain px-3.5 text-white sm:px-4 lg:px-5 ${noScrollbar}`}>
+        <div
+          ref={bodyRef}
+          className={`mt-2 min-h-0 flex-1 overflow-y-auto overscroll-contain px-3.5 text-white sm:px-4 lg:px-5 ${noScrollbar}`}
+        >
           <div className="rounded-xl border border-[#272D39] p-3 sm:p-3.5 lg:p-4">
             {/* Section: contract information */}
             <SectionHead
@@ -400,11 +477,12 @@ function Body({
                 />
               </Field>
 
-              <Field label="Renewal Reminder">
+              <Field label="Renewal Reminder" error={errors.reminder}>
                 <Select
                   {...bind('reminder')}
                   options={REMINDERS}
                   placeholder="Select reminder"
+                  error={!!errors.reminder}
                 />
               </Field>
             </div>
@@ -412,6 +490,7 @@ function Body({
 
           {/* Contract documents upload card (dashed) */}
           <div
+            data-invalid={errors.file ? 'true' : undefined}
             className={`mt-3 flex items-center justify-between gap-3 rounded-xl border border-dashed bg-[#0B0E14] px-3 py-3 sm:px-3.5 ${
               errors.file ? 'border-red-500/60' : 'border-[#272D39]'
             }`}

@@ -1,3 +1,4 @@
+// File: AddComplianceRecordModal.tsx
 'use client'
 
 import { useEffect, useRef, useState } from 'react'
@@ -13,6 +14,10 @@ import {
   Upload,
   Save,
 } from 'lucide-react'
+import {
+  complianceRecordSchema,
+  validateComplianceFile,
+} from '@/lib/validations/complianceRecord.schema'
 
 // Config (replace with API data later)
 
@@ -82,7 +87,8 @@ function Field({
   children: React.ReactNode
 }) {
   return (
-    <div className={`min-w-0 ${className}`}>
+    // data-invalid is used to scroll to the first error on submit
+    <div className={`min-w-0 ${className}`} data-invalid={error ? 'true' : undefined}>
       <label className="mb-1 block text-[10px] text-slate-400 sm:text-[11px]">
         {label}
       </label>
@@ -180,6 +186,8 @@ function Body({
   const [file, setFile] = useState<File | null>(null)
   const [errors, setErrors] = useState<Record<string, string>>({})
   const fileRef = useRef<HTMLInputElement>(null)
+  // Scroll container ref (used to jump to the first error)
+  const bodyRef = useRef<HTMLDivElement>(null)
 
   // Lock background page scroll while the drawer is open + close on Esc
   useEffect(() => {
@@ -212,13 +220,49 @@ function Body({
     },
   })
 
-  // Simple validation (responsible person, status and documents are optional)
+  // Handle the selected document (rules come from the schema file)
+  function pickFile(e: React.ChangeEvent<HTMLInputElement>) {
+    const f = e.target.files?.[0]
+    if (!f) return
+
+    const fileError = validateComplianceFile(f)
+    if (fileError) {
+      setErrors((p) => ({ ...p, file: fileError }))
+      e.target.value = ''
+      return
+    }
+
+    setFile(f)
+    setErrors((p) => ({ ...p, file: '' }))
+  }
+
+  // Validate the form using the zod schema
   function validate() {
     const err: Record<string, string> = {}
-    if (!v.recordName.trim()) err.recordName = 'Record name is required'
-    if (!v.category) err.category = 'Select a compliance category'
-    if (!v.description.trim()) err.description = 'Description is required'
+
+    const result = complianceRecordSchema.safeParse(v)
+    if (!result.success) {
+      // Keep only the first error message for each field
+      for (const issue of result.error.issues) {
+        const key = String(issue.path[0] ?? '')
+        if (key && !err[key]) err[key] = issue.message
+      }
+    }
+
+    // Keep an existing file error (type / size) so it blocks the save
+    if (v.needsDocument && errors.file) err.file = errors.file
+
     setErrors(err)
+
+    // Scroll to the first field with an error
+    if (Object.keys(err).length > 0) {
+      requestAnimationFrame(() => {
+        bodyRef.current
+          ?.querySelector('[data-invalid="true"]')
+          ?.scrollIntoView({ behavior: 'smooth', block: 'center' })
+      })
+    }
+
     return Object.keys(err).length === 0
   }
 
@@ -287,7 +331,10 @@ function Body({
         </div>
 
         {/* Scrollable body (scrollbar hidden) */}
-        <div className={`mt-2 min-h-0 flex-1 overflow-y-auto overscroll-contain px-3.5 text-white sm:px-4 lg:px-5 ${noScrollbar}`}>
+        <div
+          ref={bodyRef}
+          className={`mt-2 min-h-0 flex-1 overflow-y-auto overscroll-contain px-3.5 text-white sm:px-4 lg:px-5 ${noScrollbar}`}
+        >
           <div className="rounded-xl border border-[#272D39] p-3 sm:p-3.5 lg:p-4">
             {/* Section 1: basic information */}
             <SectionHead
@@ -373,6 +420,8 @@ function Body({
                 onChange={(e) => {
                   const checked = e.target.checked
                   setV((p) => ({ ...p, needsDocument: checked }))
+                  // Hide any old file error when the document section is closed
+                  if (!checked) setErrors((p) => ({ ...p, file: '' }))
                 }}
                 className="h-3.5 w-3.5 cursor-pointer accent-[#6C63FF]"
               />
@@ -392,17 +441,17 @@ function Body({
                 </Field>
 
                 {/* Upload button (opens the hidden file picker) */}
-                <Field label="Upload Supporting Document">
+                <Field label="Upload Supporting Document" error={errors.file}>
                   <input
                     ref={fileRef}
                     type="file"
                     className="hidden"
-                    onChange={(e) => setFile(e.target.files?.[0] ?? null)}
+                    onChange={pickFile}
                   />
                   <button
                     type="button"
                     onClick={() => fileRef.current?.click()}
-                    className={`${inputCls(true)} relative flex cursor-pointer items-center text-left ${
+                    className={`${inputCls(true, !!errors.file)} relative flex cursor-pointer items-center text-left ${
                       file ? 'text-white' : 'text-slate-500'
                     } hover:bg-white/5`}
                   >

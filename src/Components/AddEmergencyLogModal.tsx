@@ -1,11 +1,12 @@
 'use client'
 
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { AnimatePresence, motion } from 'framer-motion'
 import {
   X, Siren, TriangleAlert, Users, MapPin, User, NotebookPen,
 } from 'lucide-react'
+import { emergencyLogSchema } from '@/lib/validations/emergencyLog.schema'
 
 // Config (dropdown options)
 
@@ -64,7 +65,8 @@ function Field({
   children: React.ReactNode
 }) {
   return (
-    <div className={`min-w-0 ${className}`}>
+    // data-invalid is used to scroll to the first error on submit
+    <div className={`min-w-0 ${className}`} data-invalid={error ? 'true' : undefined}>
       <label className="mb-1 block text-[10px] text-slate-400 sm:text-[11px]">
         {label}
       </label>
@@ -147,6 +149,8 @@ function Body({
 }) {
   const [v, setV] = useState<EmergencyValues>(INITIAL)
   const [errors, setErrors] = useState<Record<string, string>>({})
+  // Scroll container ref (used to jump to the first error)
+  const bodyRef = useRef<HTMLDivElement>(null)
 
   // Lock background page scroll while the drawer is open + close on Esc
   useEffect(() => {
@@ -179,13 +183,30 @@ function Body({
     },
   })
 
-  // Simple validation
+  // Validate the form using the zod schema
   function validate() {
     const err: Record<string, string> = {}
-    if (!v.type) err.type = 'Select an emergency type'
-    if (!v.team) err.team = 'Select an assigned team'
-    if (!v.reportedBy.trim()) err.reportedBy = 'Reported by is required'
+
+    const result = emergencyLogSchema.safeParse(v)
+    if (!result.success) {
+      // Keep only the first error message for each field
+      for (const issue of result.error.issues) {
+        const key = String(issue.path[0] ?? '')
+        if (key && !err[key]) err[key] = issue.message
+      }
+    }
+
     setErrors(err)
+
+    // Scroll to the first field with an error
+    if (Object.keys(err).length > 0) {
+      requestAnimationFrame(() => {
+        bodyRef.current
+          ?.querySelector('[data-invalid="true"]')
+          ?.scrollIntoView({ behavior: 'smooth', block: 'center' })
+      })
+    }
+
     return Object.keys(err).length === 0
   }
 
@@ -193,7 +214,12 @@ function Body({
     ev.preventDefault()
     if (!validate()) return
     // TODO: add API call here
-    onSave?.({ ...v, id: Date.now() })
+    onSave?.({
+      ...v,
+      reportedBy: v.reportedBy.trim(),
+      notes: v.notes.trim(),
+      id: Date.now(),
+    })
     onClose()
   }
 
@@ -243,7 +269,10 @@ function Body({
         </div>
 
         {/* Scrollable body (scrollbar hidden) */}
-        <div className={`mt-2 min-h-0 flex-1 overflow-y-auto overscroll-contain px-3.5 text-white sm:px-4 lg:px-5 ${noScrollbar}`}>
+        <div
+          ref={bodyRef}
+          className={`mt-2 min-h-0 flex-1 overflow-y-auto overscroll-contain px-3.5 text-white sm:px-4 lg:px-5 ${noScrollbar}`}
+        >
           <div className="rounded-xl border border-[#272D39] p-3 sm:p-3.5 lg:p-4">
             {/* Emergency type + Assigned team */}
             <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">

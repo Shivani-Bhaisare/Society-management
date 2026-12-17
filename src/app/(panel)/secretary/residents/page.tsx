@@ -1,6 +1,7 @@
 "use client";
 
-import { useMemo, useState } from "react";
+// CHANGED: useEffect added to the import (needed to keep the page valid)
+import { useEffect, useMemo, useState } from "react";
 import { motion, type Variants } from "framer-motion";
 import {
   Users,
@@ -36,6 +37,11 @@ const item: Variants = {
     transition: { duration: 0.7, ease: EASE },
   },
 };
+
+/* ---------- Pagination (ADDED, same as committee page) ---------- */
+
+const PAGE_SIZE = 10; // 10 residents per page, the 11th goes to the next page
+const MAX_PAGE_BUTTONS = 10; // at most 10 page number buttons at a time
 
 /* ---------- Data (replace with API data later) ---------- */
 
@@ -171,6 +177,8 @@ export default function ResidentsPage() {
   const [tower, setTower] = useState("All");
   const [status, setStatus] = useState("All");
   const [addOpen, setAddOpen] = useState(false);
+  // ADDED: current page number
+  const [page, setPage] = useState(1);
 
   const list = useMemo(() => {
     const s = q.trim().toLowerCase();
@@ -181,6 +189,35 @@ export default function ResidentsPage() {
         (!s || `${r.name} ${r.unit} ${r.phone}`.toLowerCase().includes(s)),
     );
   }, [q, tower, status]);
+
+  // ADDED: total pages from the data (10 rows fill one page, the rest moves to the next)
+  const totalPages = Math.max(1, Math.ceil(list.length / PAGE_SIZE));
+
+  // ADDED: keep the current page valid when the list gets shorter (search / filter / API refresh)
+  useEffect(() => {
+    if (page > totalPages) setPage(totalPages);
+  }, [page, totalPages]);
+
+  // ADDED: only the 10 rows of the current page
+  const pageRows = list.slice((page - 1) * PAGE_SIZE, page * PAGE_SIZE);
+
+  // ADDED: page number buttons, at most 10 at a time, moving with the current page
+  const firstBtn = Math.max(
+    1,
+    Math.min(
+      page - Math.floor(MAX_PAGE_BUTTONS / 2),
+      totalPages - MAX_PAGE_BUTTONS + 1,
+    ),
+  );
+  const lastBtn = Math.min(totalPages, firstBtn + MAX_PAGE_BUTTONS - 1);
+  const pages = Array.from(
+    { length: lastBtn - firstBtn + 1 },
+    (_, i) => firstBtn + i,
+  );
+
+  // ADDED: "Showing X-Y of Z" numbers
+  const start = list.length ? (page - 1) * PAGE_SIZE + 1 : 0;
+  const end = Math.min(page * PAGE_SIZE, list.length);
 
   return (
     <div className="mx-auto flex w-full max-w-350 flex-col gap-4">
@@ -256,7 +293,10 @@ export default function ResidentsPage() {
           <Search className="pointer-events-none absolute left-3 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-slate-500" />
           <input
             value={q}
-            onChange={(e) => setQ(e.target.value)}
+            onChange={(e) => {
+              setQ(e.target.value);
+              setPage(1); // ADDED: new search starts from page 1
+            }}
             placeholder="Search by name, unit, phone..."
             className={`${field} pl-9`}
           />
@@ -265,7 +305,10 @@ export default function ResidentsPage() {
         <div className="relative">
           <select
             value={tower}
-            onChange={(e) => setTower(e.target.value)}
+            onChange={(e) => {
+              setTower(e.target.value);
+              setPage(1); // ADDED: new filter starts from page 1
+            }}
             className={`${field} appearance-none pr-8`}
           >
             <option value="All">Tower: All</option>
@@ -281,7 +324,10 @@ export default function ResidentsPage() {
         <div className="relative">
           <select
             value={status}
-            onChange={(e) => setStatus(e.target.value)}
+            onChange={(e) => {
+              setStatus(e.target.value);
+              setPage(1); // ADDED: new filter starts from page 1
+            }}
             className={`${field} appearance-none pr-8`}
           >
             <option value="All">Status: All</option>
@@ -297,6 +343,7 @@ export default function ResidentsPage() {
             setQ("");
             setTower("All");
             setStatus("All");
+            setPage(1); // ADDED: reset goes back to page 1
           }}
           className="flex cursor-pointer items-center justify-center gap-2 rounded-lg border border-[#272D39] px-4 py-2 text-xs text-slate-300 hover:bg-white/5"
         >
@@ -325,7 +372,8 @@ export default function ResidentsPage() {
                 </tr>
               </thead>
               <tbody>
-                {list.map((r, i) => {
+                {/* CHANGED: list.map -> pageRows.map (only the current page rows) */}
+                {pageRows.map((r, i) => {
                   const c = avatarColors[i % avatarColors.length];
                   return (
                     <tr key={r.unit} className="hover:bg-white/2">
@@ -371,22 +419,29 @@ export default function ResidentsPage() {
             </table>
           </div>
 
-          {/* Pagination */}
+          {/* Pagination: 10 rows per page, pages grow with the data */}
           <div className="mt-4 flex flex-col items-center justify-between gap-3 text-[11px] text-slate-400 sm:flex-row">
-            <span>Showing 1-{list.length} of 186</span>
-            <div className="flex items-center gap-1">
+            <span>
+              Showing {start}-{end} of {list.length} residents
+            </span>
+            <div className="flex flex-wrap items-center justify-center gap-1">
               <button
                 type="button"
-                className="flex h-7 w-7 cursor-pointer items-center justify-center rounded-md border border-[#272D39] hover:bg-white/5"
+                onClick={() => setPage((p) => Math.max(1, p - 1))}
+                disabled={page === 1}
+                aria-label="Previous page"
+                className="flex h-7 w-7 cursor-pointer items-center justify-center rounded-md border border-[#272D39] hover:bg-white/5 disabled:cursor-not-allowed disabled:opacity-40"
               >
                 <ChevronLeft className="h-3.5 w-3.5" />
               </button>
-              {[1, 2, 3, 4, 5].map((p) => (
+
+              {pages.map((p) => (
                 <button
                   key={p}
                   type="button"
-                  className={`h-7 w-7 cursor-pointer rounded-md border text-[11px] ${
-                    p === 1
+                  onClick={() => setPage(p)}
+                  className={`h-7 min-w-7 cursor-pointer rounded-md border px-1.5 text-[11px] ${
+                    p === page
                       ? "border-transparent bg-linear-to-br from-[#6C63FF] to-[#4DA3FF] font-semibold text-white"
                       : "border-[#272D39] hover:bg-white/5"
                   }`}
@@ -394,9 +449,13 @@ export default function ResidentsPage() {
                   {p}
                 </button>
               ))}
+
               <button
                 type="button"
-                className="flex h-7 w-7 cursor-pointer items-center justify-center rounded-md border border-[#272D39] hover:bg-white/5"
+                onClick={() => setPage((p) => Math.min(totalPages, p + 1))}
+                disabled={page === totalPages}
+                aria-label="Next page"
+                className="flex h-7 w-7 cursor-pointer items-center justify-center rounded-md border border-[#272D39] hover:bg-white/5 disabled:cursor-not-allowed disabled:opacity-40"
               >
                 <ChevronRight className="h-3.5 w-3.5" />
               </button>

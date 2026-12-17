@@ -1,12 +1,14 @@
+// File: AddCreateCommunicationModal.tsx
 'use client'
 
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { AnimatePresence, motion } from 'framer-motion'
 import {
   X, Megaphone, Radio, Users, MessageSquareText, Bell, BellRing,
   MessageCircle, Smartphone, Mail, Send, Type, Save,
 } from 'lucide-react'
+import { createCommunicationSchema } from '@/lib/validations/createCommunication.schema'
 
 // Config
 
@@ -64,7 +66,8 @@ function Field({
   children: React.ReactNode
 }) {
   return (
-    <div className={`min-w-0 ${className}`}>
+    // data-invalid is used to scroll to the first error on submit
+    <div className={`min-w-0 ${className}`} data-invalid={error ? 'true' : undefined}>
       <label className="mb-1 block text-[10px] text-slate-400 sm:text-[11px]">
         {label}
       </label>
@@ -161,6 +164,8 @@ function Body({
   const [channel, setChannel] = useState(CHANNELS[0].label)
   const [audience, setAudience] = useState<string[]>([ALL_AUDIENCE])
   const [errors, setErrors] = useState<Record<string, string>>({})
+  // Scroll container ref (used to jump to the first error)
+  const bodyRef = useRef<HTMLDivElement>(null)
 
   // Lock background page scroll while the drawer is open + close on Esc
   useEffect(() => {
@@ -203,20 +208,51 @@ function Body({
       return next.length ? next : [ALL_AUDIENCE]
     })
 
-  // Simple validation (draft needs a title, send needs title + message)
+  // Validate the form using the zod schema (draft needs a title, send needs title + message)
   function validate(action: 'draft' | 'send') {
     const err: Record<string, string> = {}
-    if (!v.title.trim()) err.title = 'Communication title is required'
-    if (action === 'send' && !v.message.trim())
-      err.message = 'Message is required'
+
+    const result = createCommunicationSchema.safeParse({
+      title: v.title,
+      message: v.message,
+      channel,
+      audience,
+      action,
+    })
+    if (!result.success) {
+      // Keep only the first error message for each field
+      for (const issue of result.error.issues) {
+        const key = String(issue.path[0] ?? '')
+        if (key && !err[key]) err[key] = issue.message
+      }
+    }
+
     setErrors(err)
+
+    // Scroll to the first field with an error
+    if (Object.keys(err).length > 0) {
+      requestAnimationFrame(() => {
+        bodyRef.current
+          ?.querySelector('[data-invalid="true"]')
+          ?.scrollIntoView({ behavior: 'smooth', block: 'center' })
+      })
+    }
+
     return Object.keys(err).length === 0
   }
 
   function save(action: 'draft' | 'send') {
     if (!validate(action)) return
     // TODO: add API call here
-    onSave?.({ ...v, id: Date.now(), channel, audience, action })
+    onSave?.({
+      ...v,
+      title: v.title.trim(),
+      message: v.message.trim(),
+      id: Date.now(),
+      channel,
+      audience,
+      action,
+    })
     onClose()
   }
 
@@ -269,7 +305,10 @@ function Body({
         </div>
 
         {/* Scrollable body (scrollbar hidden) */}
-        <div className={`mt-2 min-h-0 flex-1 overflow-y-auto overscroll-contain px-3.5 text-white sm:px-4 lg:px-5 ${noScrollbar}`}>
+        <div
+          ref={bodyRef}
+          className={`mt-2 min-h-0 flex-1 overflow-y-auto overscroll-contain px-3.5 text-white sm:px-4 lg:px-5 ${noScrollbar}`}
+        >
           <div className="rounded-xl border border-[#272D39] p-3 sm:p-3.5 lg:p-4">
             {/* Section 1: channel */}
             <SectionHead

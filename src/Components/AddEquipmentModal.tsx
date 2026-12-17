@@ -1,11 +1,12 @@
 // File: Components/AddEquipmentModal.tsx
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import type { ElementType, ReactNode } from "react";
 import { createPortal } from "react-dom";
 import { AnimatePresence, motion } from "framer-motion";
 import { X, Flame, Hash, MapPin, CalendarDays } from "lucide-react";
+import { fireEquipmentSchema } from "@/lib/validations/fireEquipment.schema";
 
 /* ---------- Types ---------- */
 
@@ -29,27 +30,36 @@ const noScrollbar =
 /* ---------- Styles ---------- */
 // bg: #10131A | input bg: #0B0E14 | border: #272D39 | accent: #6C63FF / #A29CFF
 
-const inputCls = (icon = false) =>
-  `w-full rounded-md border border-[#272D39] bg-[#0B0E14] py-2 text-[11px] text-white outline-none transition-colors placeholder:text-slate-500 focus:border-[#6C63FF] sm:py-2.5 sm:text-xs ${
-    icon ? "pl-8 pr-2.5" : "px-2.5"
-  }`;
+const inputCls = (icon = false, error = false) =>
+  `w-full rounded-md border bg-[#0B0E14] py-2 text-[11px] text-white outline-none transition-colors placeholder:text-slate-500 focus:border-[#6C63FF] sm:py-2.5 sm:text-xs ${
+    error ? "border-red-500/60" : "border-[#272D39]"
+  } ${icon ? "pl-8 pr-2.5" : "px-2.5"}`;
 
-// Label + input wrapper
+// Label + input + error text wrapper
 function Field({
   label,
+  error,
   className = "",
   children,
 }: {
   label: string;
+  error?: string;
   className?: string;
   children: ReactNode;
 }) {
   return (
-    <div className={`min-w-0 ${className}`}>
+    // data-invalid is used to scroll to the first error on submit
+    <div
+      className={`min-w-0 ${className}`}
+      data-invalid={error ? "true" : undefined}
+    >
       <label className="mb-1 block text-[10px] text-slate-400 sm:text-[11px]">
         {label}
       </label>
       {children}
+      {error && (
+        <p className="mt-1 text-[9px] text-red-400 sm:text-[10px]">{error}</p>
+      )}
     </div>
   );
 }
@@ -57,12 +67,16 @@ function Field({
 // Input with a small icon on the left
 function IconInput({
   icon: Icon,
+  error,
   ...props
-}: { icon: ElementType } & React.InputHTMLAttributes<HTMLInputElement>) {
+}: {
+  icon: ElementType;
+  error?: boolean;
+} & React.InputHTMLAttributes<HTMLInputElement>) {
   return (
     <div className="relative">
       <Icon className="pointer-events-none absolute left-2.5 top-1/2 h-3 w-3 -translate-y-1/2 text-slate-500" />
-      <input {...props} className={inputCls(true)} />
+      <input {...props} className={inputCls(true, error)} />
     </div>
   );
 }
@@ -89,13 +103,9 @@ function Body({
   const [name, setName] = useState("");
   const [location, setLocation] = useState("");
   const [nextInspection, setNextInspection] = useState("");
-
-  // All four fields are required
-  const valid =
-    equipmentId.trim() !== "" &&
-    name.trim() !== "" &&
-    location.trim() !== "" &&
-    nextInspection !== "";
+  const [errors, setErrors] = useState<Record<string, string>>({});
+  // Scroll container ref (used to jump to the first error)
+  const bodyRef = useRef<HTMLDivElement>(null);
 
   // Lock background page scroll while the drawer is open + close on Esc
   useEffect(() => {
@@ -118,9 +128,44 @@ function Body({
     };
   }, [onClose]);
 
+  // Clears the error of a field when the user types in it
+  const clearErr = (k: string) => setErrors((p) => ({ ...p, [k]: "" }));
+
+  // Validate the form using the zod schema
+  function validate() {
+    const err: Record<string, string> = {};
+
+    const result = fireEquipmentSchema.safeParse({
+      equipmentId,
+      name,
+      location,
+      nextInspection,
+    });
+    if (!result.success) {
+      // Keep only the first error message for each field
+      for (const issue of result.error.issues) {
+        const key = String(issue.path[0] ?? "");
+        if (key && !err[key]) err[key] = issue.message;
+      }
+    }
+
+    setErrors(err);
+
+    // Scroll to the first field with an error
+    if (Object.keys(err).length > 0) {
+      requestAnimationFrame(() => {
+        bodyRef.current
+          ?.querySelector('[data-invalid="true"]')
+          ?.scrollIntoView({ behavior: "smooth", block: "center" });
+      });
+    }
+
+    return Object.keys(err).length === 0;
+  }
+
   const submit = (e: React.FormEvent<HTMLFormElement>) => {
     e.preventDefault();
-    if (!valid) return;
+    if (!validate()) return;
     onSave?.({
       equipmentId: equipmentId.trim(),
       name: name.trim(),
@@ -180,51 +225,67 @@ function Body({
 
         {/* Scrollable body (scrollbar hidden) */}
         <div
+          ref={bodyRef}
           className={`mt-2 min-h-0 flex-1 overflow-y-auto overscroll-contain px-3.5 text-white sm:px-4 lg:px-5 ${noScrollbar}`}
         >
           <div className="rounded-xl border border-[#272D39] p-3 sm:p-3.5 lg:p-4">
             {/* Equipment ID + Equipment / System */}
             <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-              <Field label="Equipment ID">
+              <Field label="Equipment ID" error={errors.equipmentId}>
                 {/* CHANGED: placeholder removed (input is blank) */}
                 <IconInput
                   icon={Hash}
                   value={equipmentId}
-                  onChange={(e) => setEquipmentId(e.target.value)}
+                  onChange={(e) => {
+                    setEquipmentId(e.target.value);
+                    clearErr("equipmentId");
+                  }}
+                  error={!!errors.equipmentId}
                 />
               </Field>
 
-              <Field label="Equipment / System">
+              <Field label="Equipment / System" error={errors.name}>
                 {/* CHANGED: placeholder removed (input is blank) */}
                 <IconInput
                   icon={Flame}
                   value={name}
-                  onChange={(e) => setName(e.target.value)}
+                  onChange={(e) => {
+                    setName(e.target.value);
+                    clearErr("name");
+                  }}
+                  error={!!errors.name}
                 />
               </Field>
             </div>
 
             {/* Location + Next inspection */}
             <div className="mt-3 grid grid-cols-1 gap-3 sm:grid-cols-2">
-              <Field label="Location">
+              <Field label="Location" error={errors.location}>
                 {/* CHANGED: placeholder removed (input is blank) */}
                 <IconInput
                   icon={MapPin}
                   value={location}
-                  onChange={(e) => setLocation(e.target.value)}
+                  onChange={(e) => {
+                    setLocation(e.target.value);
+                    clearErr("location");
+                  }}
+                  error={!!errors.location}
                 />
               </Field>
 
-              <Field label="Next inspection">
+              <Field label="Next inspection" error={errors.nextInspection}>
                 {/* CHANGED: "Pick A Date" text removed; native date input shows as is */}
                 <div className="relative">
                   <CalendarDays className="pointer-events-none absolute left-2.5 top-1/2 z-10 h-3 w-3 -translate-y-1/2 text-slate-500" />
                   <input
                     type="date"
                     value={nextInspection}
-                    onChange={(e) => setNextInspection(e.target.value)}
+                    onChange={(e) => {
+                      setNextInspection(e.target.value);
+                      clearErr("nextInspection");
+                    }}
                     aria-label="Next inspection date"
-                    className={`${inputCls(true)} cursor-pointer scheme-dark [&::-webkit-calendar-picker-indicator]:absolute [&::-webkit-calendar-picker-indicator]:inset-0 [&::-webkit-calendar-picker-indicator]:h-full [&::-webkit-calendar-picker-indicator]:w-full [&::-webkit-calendar-picker-indicator]:cursor-pointer [&::-webkit-calendar-picker-indicator]:opacity-0`}
+                    className={`${inputCls(true, !!errors.nextInspection)} cursor-pointer scheme-dark [&::-webkit-calendar-picker-indicator]:absolute [&::-webkit-calendar-picker-indicator]:inset-0 [&::-webkit-calendar-picker-indicator]:h-full [&::-webkit-calendar-picker-indicator]:w-full [&::-webkit-calendar-picker-indicator]:cursor-pointer [&::-webkit-calendar-picker-indicator]:opacity-0`}
                   />
                 </div>
               </Field>
@@ -244,8 +305,7 @@ function Body({
           </button>
           <button
             type="submit"
-            disabled={!valid}
-            className="flex cursor-pointer items-center justify-center gap-1.5 rounded-md bg-linear-to-r from-[#6C63FF] to-[#4DA3FF] px-4 py-2 text-[11px] font-semibold text-white hover:opacity-90 disabled:cursor-not-allowed disabled:opacity-60 sm:py-1.5 sm:text-xs"
+            className="flex cursor-pointer items-center justify-center gap-1.5 rounded-md bg-linear-to-r from-[#6C63FF] to-[#4DA3FF] px-4 py-2 text-[11px] font-semibold text-white hover:opacity-90 sm:py-1.5 sm:text-xs"
           >
             <Flame className="h-3 w-3" /> Add Equipment
           </button>

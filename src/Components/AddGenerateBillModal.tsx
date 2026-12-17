@@ -1,11 +1,12 @@
 'use client'
 
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { AnimatePresence, motion } from 'framer-motion'
 import {
   X, ReceiptText, CalendarDays, Users, Wallet, ClipboardCheck, Check,
 } from 'lucide-react'
+import { generateBillRunSchema } from '@/lib/validations/generateBillRun.schema'
 
 // Config
 
@@ -99,7 +100,8 @@ function Field({
   children: React.ReactNode
 }) {
   return (
-    <div className={`min-w-0 ${className}`}>
+    // data-invalid is used to scroll to the first error on submit
+    <div className={`min-w-0 ${className}`} data-invalid={error ? 'true' : undefined}>
       <label className="mb-1 block text-[10px] text-slate-400 sm:text-[11px]">
         {label}
       </label>
@@ -259,6 +261,8 @@ function Body({
 }) {
   const [v, setV] = useState<BillValues>(INITIAL)
   const [errors, setErrors] = useState<Record<string, string>>({})
+  // Scroll container ref (used to jump to the first error)
+  const bodyRef = useRef<HTMLDivElement>(null)
 
   // Lock background page scroll while the drawer is open + close on Esc
   useEffect(() => {
@@ -288,8 +292,11 @@ function Body({
   // Money fields: keep only digits and one dot while typing
   const money_ = (k: 'baseCharge' | 'additionalCharge' | 'discount') => ({
     value: v[k],
-    onChange: (e: React.ChangeEvent<HTMLInputElement>) =>
-      set(k, e.target.value.replace(/[^\d.]/g, '')),
+    onChange: (e: React.ChangeEvent<HTMLInputElement>) => {
+      set(k, e.target.value.replace(/[^\d.]/g, ''))
+      // Discount error depends on the charges, so clear it when charges change
+      if (k !== 'discount') setErrors((p) => ({ ...p, discount: '' }))
+    },
   })
 
   // Change period and keep the default description in sync
@@ -314,13 +321,40 @@ function Body({
 
   const generatedUnits = GENERATED_UNITS[v.period] ?? 0
 
-  // Simple validation (replace with a schema file later if needed)
+  // Validate the form using the zod schema
   function validate() {
     const err: Record<string, string> = {}
-    if (toNum(v.baseCharge) <= 0) err.baseCharge = 'Enter a base maintenance charge'
-    if (!v.description.trim()) err.description = 'Description is required'
-    if (!v.dueDate) err.dueDate = 'Select a due date'
+
+    const result = generateBillRunSchema.safeParse({
+      period: v.period,
+      scope: v.scope,
+      baseCharge: v.baseCharge,
+      additionalCharge: v.additionalCharge,
+      description: v.description,
+      dueDate: v.dueDate,
+      discount: v.discount,
+      lateFee: v.lateFee,
+      invoiceCount: INVOICE_COUNT,
+    })
+    if (!result.success) {
+      // Keep only the first error message for each field
+      for (const issue of result.error.issues) {
+        const key = String(issue.path[0] ?? '')
+        if (key && !err[key]) err[key] = issue.message
+      }
+    }
+
     setErrors(err)
+
+    // Scroll to the first field with an error
+    if (Object.keys(err).length > 0) {
+      requestAnimationFrame(() => {
+        bodyRef.current
+          ?.querySelector('[data-invalid="true"]')
+          ?.scrollIntoView({ behavior: 'smooth', block: 'center' })
+      })
+    }
+
     return Object.keys(err).length === 0
   }
 
@@ -389,7 +423,10 @@ function Body({
         </div>
 
         {/* Scrollable body (scrollbar hidden) */}
-        <div className={`mt-2 min-h-0 flex-1 overflow-y-auto overscroll-contain px-3.5 text-white sm:px-4 lg:px-5 ${noScrollbar}`}>
+        <div
+          ref={bodyRef}
+          className={`mt-2 min-h-0 flex-1 overflow-y-auto overscroll-contain px-3.5 text-white sm:px-4 lg:px-5 ${noScrollbar}`}
+        >
           <div className="rounded-xl border border-[#272D39] p-3 sm:p-3.5 lg:p-4">
             {/* Section 1: billing period */}
             <SectionHead
@@ -399,7 +436,7 @@ function Body({
               sub="Choose the billing period for the invoices you want to generate"
             />
 
-            <Field label="Billing Period">
+            <Field label="Billing Period" error={errors.period}>
               <IconSelect
                 icon={CalendarDays}
                 value={v.period}
@@ -459,8 +496,12 @@ function Body({
               />
             </Field>
 
-            <Field label="Additional charges" className="mt-3">
-              <MoneyInput {...money_('additionalCharge')} placeholder="0" />
+            <Field label="Additional charges" error={errors.additionalCharge} className="mt-3">
+              <MoneyInput
+                {...money_('additionalCharge')}
+                error={!!errors.additionalCharge}
+                placeholder="0"
+              />
             </Field>
 
             <Field label="Invoice Description" error={errors.description} className="mt-3">
@@ -487,8 +528,12 @@ function Body({
                 </div>
               </Field>
 
-              <Field label="Discount / adjustment">
-                <MoneyInput {...money_('discount')} placeholder="0" />
+              <Field label="Discount / adjustment" error={errors.discount}>
+                <MoneyInput
+                  {...money_('discount')}
+                  error={!!errors.discount}
+                  placeholder="0"
+                />
               </Field>
             </div>
 

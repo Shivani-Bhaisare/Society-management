@@ -15,6 +15,9 @@ import {
   FileClock,
   TimerReset,
   ChevronDown,
+  // ADDED: pagination arrows
+  ChevronLeft,
+  ChevronRight,
   Phone,
   Trash2,
   Clock3,
@@ -51,6 +54,11 @@ const item: Variants = {
     transition: { duration: 0.7, ease: EASE },
   },
 };
+
+/* ---------- Pagination (ADDED, same as committee page) ---------- */
+
+const PAGE_SIZE = 10; // 10 vendors per page, the 11th goes to the next page
+const MAX_PAGE_BUTTONS = 10; // at most 10 page number buttons at a time
 
 /* ---------- Types ---------- */
 // Match the modal's options
@@ -657,6 +665,9 @@ export default function VendorsPage() {
   const [status, setStatus] = useState("All");
   const [contract, setContract] = useState("All");
 
+  // ADDED: current page number
+  const [page, setPage] = useState(1);
+
   // Vendor open in the View / Edit / Delete popup (null = closed)
   const [viewing, setViewing] = useState<VendorRow | null>(null);
   const [editing, setEditing] = useState<VendorRow | null>(null);
@@ -825,6 +836,80 @@ export default function VendorsPage() {
     );
   }, [vendors, q, service, status, activeContract]);
 
+  // ADDED: total pages from the filtered data (10 rows fill one page, the rest moves to the next)
+  const totalPages = Math.max(1, Math.ceil(list.length / PAGE_SIZE));
+
+  // ADDED: keep the current page valid when the list gets shorter (delete / filter / API refresh)
+  useEffect(() => {
+    if (page > totalPages) setPage(totalPages);
+  }, [page, totalPages]);
+
+  // ADDED: only the 10 rows of the current page
+  const pageRows = list.slice((page - 1) * PAGE_SIZE, page * PAGE_SIZE);
+
+  // ADDED: page number buttons, at most 10 at a time, moving with the current page
+  const firstBtn = Math.max(
+    1,
+    Math.min(
+      page - Math.floor(MAX_PAGE_BUTTONS / 2),
+      totalPages - MAX_PAGE_BUTTONS + 1,
+    ),
+  );
+  const lastBtn = Math.min(totalPages, firstBtn + MAX_PAGE_BUTTONS - 1);
+  const pages = Array.from(
+    { length: lastBtn - firstBtn + 1 },
+    (_, i) => firstBtn + i,
+  );
+
+  // ADDED: "Showing X-Y of Z" numbers
+  const start = list.length ? (page - 1) * PAGE_SIZE + 1 : 0;
+  const end = Math.min(page * PAGE_SIZE, list.length);
+
+  // ADDED: pagination bar (used under the desktop table and under the phone cards)
+  const paginationBar = (
+    <div className="mt-4 flex flex-col items-center justify-between gap-3 text-[11px] text-slate-400 sm:flex-row">
+      <span>
+        Showing {start}-{end} of {list.length} vendors
+      </span>
+      <div className="flex flex-wrap items-center justify-center gap-1">
+        <button
+          type="button"
+          onClick={() => setPage((p) => Math.max(1, p - 1))}
+          disabled={page === 1}
+          aria-label="Previous page"
+          className="flex h-7 w-7 cursor-pointer items-center justify-center rounded-md border border-[#272D39] hover:bg-white/5 disabled:cursor-not-allowed disabled:opacity-40"
+        >
+          <ChevronLeft className="h-3.5 w-3.5" />
+        </button>
+
+        {pages.map((p) => (
+          <button
+            key={p}
+            type="button"
+            onClick={() => setPage(p)}
+            className={`h-7 min-w-7 cursor-pointer rounded-md border px-1.5 text-[11px] ${
+              p === page
+                ? "border-transparent bg-linear-to-br from-[#6C63FF] to-[#4DA3FF] font-semibold text-white"
+                : "border-[#272D39] hover:bg-white/5"
+            }`}
+          >
+            {p}
+          </button>
+        ))}
+
+        <button
+          type="button"
+          onClick={() => setPage((p) => Math.min(totalPages, p + 1))}
+          disabled={page === totalPages}
+          aria-label="Next page"
+          className="flex h-7 w-7 cursor-pointer items-center justify-center rounded-md border border-[#272D39] hover:bg-white/5 disabled:cursor-not-allowed disabled:opacity-40"
+        >
+          <ChevronRight className="h-3.5 w-3.5" />
+        </button>
+      </div>
+    </div>
+  );
+
   return (
     <div className="mx-auto flex w-full max-w-350 flex-col gap-4">
       {/* Header */}
@@ -898,7 +983,10 @@ export default function VendorsPage() {
           <input
             type="search"
             value={q}
-            onChange={(e) => setQ(e.target.value)}
+            onChange={(e) => {
+              setQ(e.target.value);
+              setPage(1);
+            }}
             placeholder="Search vendors..."
             className={`${field} pl-9 pr-3`}
           />
@@ -906,19 +994,28 @@ export default function VendorsPage() {
         <Select
           label="Service"
           value={service}
-          onChange={setService}
+          onChange={(v) => {
+            setService(v);
+            setPage(1);
+          }}
           options={services}
         />
         <Select
           label="Status"
           value={status}
-          onChange={setStatus}
+          onChange={(v) => {
+            setStatus(v);
+            setPage(1);
+          }}
           options={states}
         />
         <Select
           label="Contract"
           value={activeContract}
-          onChange={setContract}
+          onChange={(v) => {
+            setContract(v);
+            setPage(1);
+          }}
           options={contracts}
         />
       </motion.div>
@@ -946,7 +1043,8 @@ export default function VendorsPage() {
                 </tr>
               </thead>
               <tbody>
-                {list.map((v) => (
+                {/* CHANGED: list.map -> pageRows.map (only the current page rows) */}
+                {pageRows.map((v) => (
                   <tr key={v.id} className="hover:bg-white/2">
                     <td className={td}>
                       <span className="flex items-center gap-3">
@@ -975,6 +1073,9 @@ export default function VendorsPage() {
               </tbody>
             </table>
           </div>
+
+          {/* ADDED: Pagination (desktop / tablet) */}
+          {paginationBar}
         </Card>
       </motion.div>
 
@@ -986,7 +1087,8 @@ export default function VendorsPage() {
         viewport={VIEWPORT}
         className="flex flex-col gap-3 md:hidden"
       >
-        {list.map((v) => (
+        {/* CHANGED: list.map -> pageRows.map (only the current page rows) */}
+        {pageRows.map((v) => (
           <motion.div
             key={v.id}
             variants={item}
@@ -1031,6 +1133,9 @@ export default function VendorsPage() {
             </div>
           </motion.div>
         ))}
+
+        {/* ADDED: Pagination (phone) */}
+        {list.length > 0 && paginationBar}
       </motion.div>
 
       {/* Empty state */}

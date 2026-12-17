@@ -1,6 +1,7 @@
+// File: AddCreateCustomFieldModal.tsx
 'use client'
 
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import type {
   ElementType,
   FormEvent,
@@ -14,6 +15,7 @@ import {
   X, ChevronDown, Plus, SlidersHorizontal, ClipboardList, Type, Layers, ListChecks,
   TextCursorInput, Ruler, ShieldCheck, BadgeCheck, CircleDot, HelpCircle, Info,
 } from 'lucide-react'
+import { createCustomFieldSchema } from '@/lib/validations/createCustomField.schema'
 
 /* ---------- Config ---------- */
 
@@ -61,7 +63,8 @@ function Field({
   children: ReactNode
 }) {
   return (
-    <div className={`min-w-0 ${className}`}>
+    // data-invalid is used to scroll to the first error on submit
+    <div className={`min-w-0 ${className}`} data-invalid={error ? 'true' : undefined}>
       <label className="mb-1 block text-[10px] text-slate-400">
         {label} {hint && <span className="text-slate-500">({hint})</span>}
       </label>
@@ -221,6 +224,8 @@ function Body({
   const [helpText, setHelpText] = useState('')
 
   const [errors, setErrors] = useState<Record<string, string>>({})
+  // Scroll container ref (used to jump to the first error)
+  const bodyRef = useRef<HTMLDivElement>(null)
 
   // Lock background page scroll while the drawer is open + close on Esc
   useEffect(() => {
@@ -243,17 +248,38 @@ function Body({
 
   const clearErr = (k: string) => setErrors((p) => ({ ...p, [k]: '' }))
 
-  // Check the required fields and the maximum length
+  // Validate the form using the zod schema
   function validate() {
     const err: Record<string, string> = {}
-    if (!name.trim()) err.name = 'Field name is required'
-    else if (name.trim().length < 2) err.name = 'Field name must be at least 2 characters'
-    else if (!toKey(name)) err.name = 'Field name must contain letters or numbers'
-    if (!entity) err.entity = 'Please select an entity type'
-    if (!fieldType) err.fieldType = 'Please select a field type'
-    if (maxLength && Number(maxLength) < 1) err.maxLength = 'Maximum length must be at least 1'
+
+    const result = createCustomFieldSchema.safeParse({
+      name,
+      entity,
+      fieldType,
+      placeholder,
+      maxLength,
+      helpText,
+    })
+    if (!result.success) {
+      // Keep only the first error message for each field
+      for (const issue of result.error.issues) {
+        const key = String(issue.path[0] ?? '')
+        if (key && !err[key]) err[key] = issue.message
+      }
+    }
+
     setErrors(err)
-    return Object.values(err).every((e) => !e)
+
+    // Scroll to the first field with an error
+    if (Object.keys(err).length > 0) {
+      requestAnimationFrame(() => {
+        bodyRef.current
+          ?.querySelector('[data-invalid="true"]')
+          ?.scrollIntoView({ behavior: 'smooth', block: 'center' })
+      })
+    }
+
+    return Object.keys(err).length === 0
   }
 
   function submit(ev: FormEvent) {
@@ -316,7 +342,10 @@ function Body({
         </div>
 
         {/* Body (scrollbar hidden) */}
-        <div className={`mt-2 min-h-0 flex-1 overflow-y-auto overscroll-contain px-3.5 text-white sm:px-4 ${noScrollbar}`}>
+        <div
+          ref={bodyRef}
+          className={`mt-2 min-h-0 flex-1 overflow-y-auto overscroll-contain px-3.5 text-white sm:px-4 ${noScrollbar}`}
+        >
           <div className="rounded-xl border border-[#272D39] p-3.5">
             {/* Section 1: Field Information */}
             <SectionHead first icon={ClipboardList} title="Field Information" sub="Name the field and choose where it is used" />
@@ -366,12 +395,13 @@ function Body({
             <SectionHead icon={TextCursorInput} title="Text Configuration" sub="Control how the input looks and how much can be typed" />
 
             <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-              <Field label="Placeholder Text" hint="Optional">
+              <Field label="Placeholder Text" hint="Optional" error={errors.placeholder}>
                 <IconInput
                   icon={TextCursorInput}
                   value={placeholder}
                   maxLength={80}
-                  onChange={(e) => setPlaceholder(e.target.value)}
+                  onChange={(e) => { setPlaceholder(e.target.value); clearErr('placeholder') }}
+                  error={!!errors.placeholder}
                   placeholder="Shown inside the empty input"
                 />
               </Field>
@@ -413,16 +443,16 @@ function Body({
             {/* Section 4: Help Text */}
             <SectionHead icon={HelpCircle} title="Help Text" sub="Guide users on what to enter in this field" />
 
-            <Field label="Help Text" hint="Optional">
+            <Field label="Help Text" hint="Optional" error={errors.helpText}>
               <div className="relative">
                 <Info className="pointer-events-none absolute left-2.5 top-2.5 h-3 w-3 text-slate-500" />
                 <textarea
                   rows={3}
                   maxLength={MAX_HELP}
                   value={helpText}
-                  onChange={(e) => setHelpText(e.target.value)}
+                  onChange={(e) => { setHelpText(e.target.value); clearErr('helpText') }}
                   placeholder="Explain what information should be entered"
-                  className={`${inputCls(true)} resize-none ${noScrollbar}`}
+                  className={`${inputCls(true, !!errors.helpText)} resize-none ${noScrollbar}`}
                 />
               </div>
               <p className="mt-1 text-right text-[9px] text-slate-500">
