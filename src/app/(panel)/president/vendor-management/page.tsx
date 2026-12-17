@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useMemo, useState, type ReactNode } from "react";
+import { useCallback, useEffect, useMemo, useState, type ReactNode } from "react";
 import { motion, type Variants } from "framer-motion";
 import {
   CalendarDays,
@@ -27,6 +27,8 @@ import FilterVendorModal, {
   EMPTY_VENDOR_FILTERS,
   type VendorFilterValues,
 } from "@/Components/FilterVendorModal";
+
+import ViewVendorModal, { toVendorDetails, type VendorDetails } from "@/Components/ViewVendorModal"; // view vendor modal
 
 /* ---------- Animation (same as staff page) ---------- */
 
@@ -188,6 +190,8 @@ export default function VendorManagementPage() {
   const [vendors, setVendors] = useState<Vendor[]>(INITIAL_VENDORS);
   const [query, setQuery] = useState("");
   const [page, setPage] = useState(1);
+  const [viewVendor, setViewVendor] = useState<VendorDetails | null>(null); // view vendor modal
+  const closeViewVendor = useCallback(() => setViewVendor(null), []);
   const [exportOpen, setExportOpen] = useState(false); // export dropdown
   const [addOpen, setAddOpen] = useState(false); // add vendor drawer
   // ADDED: filter modal open / close + the applied filters
@@ -607,8 +611,14 @@ export default function VendorManagementPage() {
             type="button"
             role="menuitem"
             onClick={() => {
-              // TODO: open the vendor profile here
-              console.log("View vendor", menuVendor.id);
+              setViewVendor(
+                toVendorDetails({
+                  ...menuVendor,
+                  mobile: menuVendor.contactNumber,
+                  contractStatus: menuVendor.contractState,
+                  amc: menuVendor.amc ? "With AMC" : "Without AMC",
+                }),
+              );
               setMenu(null);
             }}
             className="flex w-full cursor-pointer items-center gap-2 rounded-md px-3 py-2 text-left text-xs font-medium text-slate-300 transition hover:bg-white/5 hover:text-white"
@@ -656,6 +666,9 @@ export default function VendorManagementPage() {
         onClose={() => setAddOpen(false)}
         onSave={(vendor) => console.log(vendor)}
       />
+
+      {/* View vendor modal */}
+      <ViewVendorModal open={!!viewVendor} vendor={viewVendor} onClose={closeViewVendor} />
 
       {/* ADDED: Filter modal (applied filters go back to page 1) */}
       <FilterVendorModal
